@@ -116,8 +116,8 @@ const manifest = {};
 // the large photos' 960-wide copy: its own number, so earlier (heavier) copies are not reused
 const HERO_PHONE = 961;
 function wantedSizes(table, key) {
-  // the company logo is drawn small in every header; developer logos are drawn larger
-  if (/logo/i.test(key)) return table === 'content_blocks' ? [160, 320] : [320];
+  // the company logo is drawn small in every header; developer logos also appear as tiny badges on cards
+  if (/logo/i.test(key)) return table === 'content_blocks' ? [160, 320] : [96, 320];
   // 640 for phones, 960 for cards, 1600 for large photos (the pages pick with srcset)
   if (table === 'cities') return [640, 960, 1600];
   if (/consultant|unit_types|avatar/i.test(key)) return [320, 960];
@@ -148,6 +148,8 @@ async function buildImages() {
   const large = new Map();
   for (const r of await optional(rows('cities', 'select=*&published=eq.true'))) collectImages('cities', r.image || '', 'image', large);
   for (const r of await optional(rows('content_blocks', 'select=*'))) if (r.key === 'hero') collectImages('content_blocks', (r.value && r.value.images) || [], 'images', large);
+  // (the call-to-action photo at the foot of the home page sits under a tint too)
+  for (const m of fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').matchAll(/class="cta-img" style="background-image:url\('\/api\/img\?u=([^&']+)/g)) large.set(decodeURIComponent(m[1]), null);
   for (const u of large.keys()) { const s = found.get(u); if (s && s.delete(960)) s.add(HERO_PHONE); }
   const list = [...found.entries()].filter(([u]) => /\.(jpe?g|jfif|png|webp|avif)$/i.test(u))
     .sort((a, b) => Number(large.has(b[0])) - Number(large.has(a[0])))   // those first, in case time runs out
