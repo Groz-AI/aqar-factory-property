@@ -115,11 +115,10 @@ const normalize = (p) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
 const manifest = {};
 function wantedSizes(table, key) {
   if (/logo/i.test(key)) return [320];
-  if (table === 'cities') return [640, 800];
-  if (table === 'market_updates') return [800, 1200, 1600];
-  if (table === 'blog_posts' || table === 'content_blocks') return [800, 1600];
-  if (/consultant|unit_types|avatar/i.test(key)) return [320, 800];
-  return [800, 1600];
+  // 640 for phones, 960 for cards, 1600 for large photos (the pages pick with srcset)
+  if (table === 'cities') return [640, 960, 1600];
+  if (/consultant|unit_types|avatar/i.test(key)) return [320, 960];
+  return [640, 960, 1600];
 }
 function collectImages(table, value, key, found) {
   if (typeof value === 'string') {
@@ -140,7 +139,7 @@ async function buildImages() {
     (await optional(rows(table, 'select=*'))).forEach(r => collectImages(table, r, '', found));
   }
   // the brand logo sits in the page headers
-  for (const m of fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(R2_RE) || []) { if (!found.has(m)) found.set(m, new Set([800])); }
+  for (const m of fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(R2_RE) || []) { if (!found.has(m)) found.set(m, new Set([320])); }
   const list = [...found.entries()].filter(([u]) => /\.(jpe?g|jfif|png|webp|avif)$/i.test(u)).slice(0, setting);
   log(`photos: ${found.size} found, making copies of ${list.length}`);
   if (!list.length) return;
@@ -178,30 +177,37 @@ async function buildImages() {
       const file = path.join(cacheDir, `${name}-${s}.webp`);
       if (!fs.existsSync(file) && !(await fromLive(name, s, file))) missing.push(s);
     }
-    const cached = missing.length === 0;
-    if (!cached && Date.now() > deadline) { late++; return; }
+    // out of time: publish the sizes that exist already; the rest are made by a later build
+    const overdue = missing.length > 0 && Date.now() > deadline;
+    if (overdue) late++;
+    const copy = (s) => path.join(cacheDir, `${name}-${s}.webp`);
     try {
       let input = null;
-      if (!cached) {
-        const r = await netFetch(url, {});
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        input = Buffer.from(await r.arrayBuffer());
+      if (missing.length && !overdue) {
+        // a larger copy that is already here is a good enough source, and much smaller to read
+        const larger = wanted.find(s => s >= Math.max(...missing) && fs.existsSync(copy(s)));
+        if (larger) input = fs.readFileSync(copy(larger));
+        else {
+          const r = await netFetch(url, {});
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          input = Buffer.from(await r.arrayBuffer());
+        }
       }
       const done = [];
       for (const s of wanted) {
-        const file = path.join(cacheDir, `${name}-${s}.webp`);
-        if (!fs.existsSync(file)) {
+        if (!fs.existsSync(copy(s))) {
+          if (overdue) continue;
           const out = await sharp(input, { failOn: 'none' }).rotate().resize({ width: s, withoutEnlargement: true }).webp({ quality: 78, alphaQuality: 90 }).toBuffer();
-          fs.writeFileSync(file, out);
+          fs.writeFileSync(copy(s), out);
         }
-        write(`_img/${name}-${s}.webp`, fs.readFileSync(file));
+        write(`_img/${name}-${s}.webp`, fs.readFileSync(copy(s)));
         done.push(s);
       }
-      manifest[name] = done;
+      if (done.length) manifest[name] = done;
       if (++made % 200 === 0) log(`photos ${made}/${list.length}`);
     } catch (e) { failed++; }
   });
-  log(`photos: ${made} done (${reused} copies reused from the live site), ${failed} failed, ${late} left for a later build (these show the original)`);
+  log(`photos: ${made} done (${reused} copies reused from the live site), ${failed} failed, ${late} with sizes left for a later build`);
 }
 // the same choice window.U (data.js) makes in the browser
 function shownImage(original, width) {
@@ -210,10 +216,46 @@ function shownImage(original, width) {
   if (!have) return original;
   return `/_img/${m[1]}-${have.find(s => s >= width * 0.88) || have[have.length - 1]}.webp`;
 }
-function finishHtml(html) {
-  return html
+const R2_PHOTO = /^https:\/\/pub-[a-z0-9]+\.r2\.dev\/([^?#"'\s]+)$/;
+// the same "sizes" values as window.SIZES in data.js
+const SIZES = { card: '(max-width: 700px) 92vw, (max-width: 1100px) 46vw, 31vw', half: '(max-width: 800px) 92vw, 46vw', hero: '(max-width: 700px) 70vw, 100vw' };
+const srcsetOf = (name) => (manifest[name] && manifest[name].length > 1 ? manifest[name].map(s => `/_img/${name}-${s}.webp ${s}w`).join(', ') : '');
+
+// the photos written into the page by the server: the copies on this site's domain instead of the
+// large originals, with srcset so a phone gets a phone-sized one. Crawler pages and structured data
+// get full addresses. (Data inlined for the scripts and share images keep the original address.)
+function finishImages(html, crawler) {
+  const full = (u) => (u.startsWith('/') ? SITE + u : u);
+  let out = html.replace(/<img\b[^>]*>/g, (tag) => {
+    const found = tag.match(/\ssrc="([^"]*)"/);
+    if (!found) return tag;
+    let src = found[1];
+    const name = (src.match(R2_PHOTO) || [])[1] || (src.match(/^\/_img\/(.+)-\d+\.webp$/) || [])[1];
+    if (!name || !manifest[name]) return tag;
+    const kind = /class="[^"]*hero-slide/.test(tag) || /\swidth="1600"/.test(tag) ? 'hero' : /class="[^"]*city-card-img/.test(tag) ? 'half' : 'card';
+    if (R2_PHOTO.test(src)) src = shownImage(src, kind === 'hero' ? 1600 : 960);
+    let next = tag.replace(found[0], () => ` src="${crawler ? full(src) : src}"`);
+    const set = !crawler && !/\ssrcset=/.test(tag) && srcsetOf(name);
+    if (set) next = next.replace('<img', () => `<img srcset="${set}" sizes="${SIZES[kind]}"`);
+    return next;
+  });
+  out = out.replace(/url\((['"]?|&#39;)(https:\/\/pub-[a-z0-9]+\.r2\.dev\/[^'")&]+)(\1)\)/g, (m, q, u) => `url(${q}${shownImage(u, 960)}${q})`);
+  out = out.replace(/(<script type="application\/ld\+json"[^>]*>)([\s\S]*?)(<\/script>)/g,
+    (m, open, body, close) => open + body.replace(/https:\/\/pub-[a-z0-9]+\.r2\.dev\/[^"\\\s]+/g, (u) => full(shownImage(u, 1600))) + close);
+  // the first hero photo starts loading with the page itself, before any script
+  const hero = !crawler && out.match(/<img\b[^>]*class="hero-slide active"[^>]*>/);
+  if (hero) {
+    const src = (hero[0].match(/\ssrc="([^"]*)"/) || [])[1];
+    const set = (hero[0].match(/\ssrcset="([^"]*)"/) || [])[1];
+    if (src) out = out.replace(/<meta name="viewport"[^>]*>/, (m) => `${m}\n<link rel="preload" as="image" fetchpriority="high" href="${src}"${set ? ` imagesrcset="${set}" imagesizes="${SIZES.hero}"` : ''}>`);
+  }
+  return out;
+}
+function finishHtml(html, crawler = false) {
+  const resolved = html
     // server-built addresses of Vercel's resizer -> the copy made above (or the original)
-    .replace(/\/api\/img\?u=([^"'&\s)]+)(?:&amp;|&)w=(\d+)/g, (m, u, w) => shownImage(decodeURIComponent(u), Number(w)))
+    .replace(/\/api\/img\?u=([^"'&\s)]+)(?:&amp;|&)w=(\d+)/g, (m, u, w) => shownImage(decodeURIComponent(u), Number(w)));
+  return finishImages(resolved, crawler)
     .replace(/<script src="data\.js"><\/script>/, '<script src="/_img/manifest.js"></script>\n<script src="data.js"></script>')
     // lists inlined at build time are only for the first paint: store.js fetches the current ones
     .replace(/<script src="store\.js"><\/script>/, (m) => (html.includes('window.__PRELOAD=') ? '<script>window.__PRELOAD_STATIC=1;</script>\n' : '') + m);
@@ -280,7 +322,7 @@ async function copyStatic() {
     }
     const p = normalize(address);
     if (r.status === 200) {
-      const html = finishHtml(r.body);
+      const html = finishHtml(r.body, variant.length === 1 && variant[0] === '_b');
       for (const v of variant) write(`${v}/${keyOf(p)}.html`, html);
       pages++;
       return html;

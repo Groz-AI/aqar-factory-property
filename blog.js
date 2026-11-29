@@ -31,7 +31,7 @@ function cardHTML(p) {
   const tags = (pick(p, 'tags', 'tagsAr') || []).map(tag => `<span class="blog-tag">${tag}</span>`).join('');
   return `
   <a class="blog-card reveal" href="${window.buildUrl('blog', p)}">
-    <div class="blog-card-img" style="background-image:url('${U(p.cover, 800)}')"></div>
+    <div class="blog-card-img" style="background-image:url('${U(p.cover, window.screenWidth(640, 960))}')"></div>
     <div class="blog-card-body">
       ${tags ? `<div class="blog-card-tags">${tags}</div>` : ''}
       <h3>${pick(p, 'title', 'titleAr') || ''}</h3>

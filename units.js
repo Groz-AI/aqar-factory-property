@@ -90,8 +90,8 @@ function cardHTML(u) {
   // cross-fade reaches them
   const altName = String(pick(u, 'name', 'nameAr') || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const slides = imgs.map((g, n) => n === 0
-    ? `<img class="pg-slide active" src="${U(g, 800)}" alt="${altName}" width="800" height="600" loading="lazy" decoding="async">`
-    : `<div class="pg-slide" data-bg="${U(g, 800)}"></div>`).join('');
+    ? `<img class="pg-slide active" src="${U(g, 800)}"${window.imgSet(g, window.SIZES.card)} alt="${altName}" width="800" height="600" loading="lazy" decoding="async">`
+    : `<div class="pg-slide" data-bg="${U(g, window.screenWidth(640, 960))}"></div>`).join('');
   const dots = imgs.length > 1
     ? `<div class="pg-dots">${imgs.map((_, n) => `<i class="${n === 0 ? 'on' : ''}"></i>`).join('')}</div>` : '';
   return `

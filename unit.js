@@ -116,7 +116,7 @@ function populate() {
     '@type': 'Product',
     name: unitTitle,
     description: desc || undefined,
-    image: unit.cover ? UO(unit.cover, 1600) : undefined,
+    image: unit.cover ? UL(unit.cover) : undefined,
     url: location.href,
     brand: orgRef,
     // only with a real price: an Offer without one is incomplete markup
@@ -137,7 +137,7 @@ function populate() {
     graph.push({
       '@type': 'Article',
       headline: unitTitle, description: desc || undefined,
-      image: unit.cover ? UO(unit.cover, 1600) : undefined,
+      image: unit.cover ? UL(unit.cover) : undefined,
       articleBody, author: orgRef, publisher: orgRef,
       mainEntityOfPage: { '@type': 'WebPage', '@id': location.href }
     });
@@ -164,7 +164,7 @@ function populate() {
   if (heroImg._tid) clearInterval(heroImg._tid);
   const heroImgs = unitImages(unit);
   heroImg.innerHTML = heroImgs.map((g, n) =>
-    `<div class="pg-slide${n === 0 ? ' active' : ''}" style="background-image:url('${U(g, 1600)}')"></div>`).join('');
+    `<div class="pg-slide${n === 0 ? ' active' : ''}" style="background-image:url('${U(g, window.screenWidth(960, 1600))}')"></div>`).join('');
 
   document.getElementById('unitName').textContent = pick(unit, 'name', 'nameAr') || unit.name;
   document.getElementById('crumbName').textContent = pick(unit, 'name', 'nameAr') || unit.name;
@@ -201,7 +201,7 @@ function populate() {
 
   const galleryEl = document.getElementById('gallery');
   galleryEl.innerHTML = (unit.gallery || []).map((g, i) =>
-    `<figure data-idx="${i}"><img src="${U(g, 800)}" alt="${esc(pick(unit, 'name', 'nameAr') || unit.name)} photo ${i + 1}" loading="lazy" /></figure>`).join('');
+    `<figure data-idx="${i}"><img src="${U(g, 800)}"${window.imgSet(g, window.SIZES.card)} alt="${esc(pick(unit, 'name', 'nameAr') || unit.name)} photo ${i + 1}" width="800" height="600" loading="lazy" /></figure>`).join('');
 
   cycleGalleries('#detailHero', '.detail-hero', 7000);
   window.scrollTo(0, 0);
@@ -267,7 +267,7 @@ document.addEventListener('keydown', e => {
 function unitCardHTML(u) {
   const imgs = unitImages(u);
   const slides = imgs.map((g, n) =>
-    `<div class="pg-slide${n === 0 ? ' active' : ''}" data-bg="${U(g, 800)}"></div>`).join('');
+    `<div class="pg-slide${n === 0 ? ' active' : ''}" data-bg="${U(g, window.screenWidth(640, 960))}"></div>`).join('');
   const dots = imgs.length > 1
     ? `<div class="pg-dots">${imgs.map((_, n) => `<i class="${n === 0 ? 'on' : ''}"></i>`).join('')}</div>` : '';
   return `

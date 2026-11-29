@@ -8,7 +8,7 @@
    Nothing is resized here.
    ============================================================ */
 const PHOTO_HOST = 'pub-8984ca4087bd4a4e8908ca76e2fc6828.r2.dev';
-const WIDTHS = [320, 480, 640, 800, 1200, 1600];
+const WIDTHS = [320, 480, 640, 800, 960, 1200, 1600];
 
 export async function onRequest({ request, env }) {
   const url = new URL(request.url);

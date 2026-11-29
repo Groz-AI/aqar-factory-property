@@ -30,7 +30,7 @@ const imgUrl = (ref, w = 900) => window.U ? window.U(ref, w) :
       return `
       <article class="city-row">
         <a class="city-row-img" href="${landingHref('city', c)}" aria-label="${esc(nm)}">
-          <img src="${imgUrl(c.image, 900)}" alt="${esc(nm)}" width="900" height="563" loading="lazy">
+          <img src="${imgUrl(c.image, 900)}"${window.imgSet ? window.imgSet(c.image, window.SIZES.half) : ''} alt="${esc(nm)}" width="900" height="563" loading="lazy">
         </a>
         <div class="city-row-body">
           <h2>${esc(nm)}</h2>

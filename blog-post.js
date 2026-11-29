@@ -54,7 +54,7 @@ function cardHTML(p) {
   const tags = (pick(p, 'tags', 'tagsAr') || []).map(tag => `<span class="blog-tag">${tag}</span>`).join('');
   return `
   <a class="blog-card reveal" href="${window.buildUrl('blog', p)}">
-    <div class="blog-card-img" style="background-image:url('${U(p.cover, 800)}')"></div>
+    <div class="blog-card-img" style="background-image:url('${U(p.cover, window.screenWidth(640, 960))}')"></div>
     <div class="blog-card-body">
       ${tags ? `<div class="blog-card-tags">${tags}</div>` : ''}
       <h3>${pick(p, 'title', 'titleAr') || ''}</h3>
@@ -85,7 +85,7 @@ function populate() {
   const ORG_ID = 'https://www.aqar-factory.com/#organization';
   let orgEntity = {
     '@id': ORG_ID, '@type': 'Organization', name: 'Aqar Factory', url: 'https://www.aqar-factory.com/',
-    logo: COMPANY.logo ? { '@type': 'ImageObject', url: U(COMPANY.logo, 512) } : undefined
+    logo: COMPANY.logo ? { '@type': 'ImageObject', url: UL(COMPANY.logo) } : undefined
   };
   // the server already put the full company entity in this block; keep it
   try {
@@ -101,7 +101,7 @@ function populate() {
       mainEntityOfPage: { '@type': 'WebPage', '@id': location.href },
       headline: customTitle || title,
       description: desc || undefined,
-      image: post.cover ? UO(post.cover, 1600) : undefined,
+      image: post.cover ? UL(post.cover) : undefined,
       author: post.authorName ? { '@type': 'Person', name: post.authorName, url: 'https://www.aqar-factory.com/about.html' } : orgRef,
       publisher: orgRef,
       datePublished: post.publishedAt || undefined,
@@ -117,7 +117,7 @@ function populate() {
   }
   injectJsonLd({ '@context': 'https://schema.org', '@graph': graph });
 
-  document.getElementById('heroImg').style.backgroundImage = `url('${U(post.cover, 1600)}')`;
+  document.getElementById('heroImg').style.backgroundImage = `url('${U(post.cover, window.screenWidth(960, 1600))}')`;
   document.getElementById('postTitle').textContent = title;
   document.getElementById('postTitle').removeAttribute('data-i18n');
   document.getElementById('crumbTitle').textContent = title;

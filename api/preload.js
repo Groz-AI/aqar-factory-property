@@ -146,6 +146,10 @@ async function homeCards(html, data, ar) {
   const card = (kind, x, tag, text, foot) => `<a class="project" href="${detail(kind, x)}">${cardImg(x, 900)}<div class="project-body"><span class="project-tag">${esc(tr(tag))}</span><h3>${esc(nameOf(x))}</h3><p>${esc(text)}</p><div class="project-foot"><span>${esc(foot)}</span></div></div></a>`;
   const projects = data.projects || [];
   const cities = data.cities || [];
+  // the first hero photo is in the page itself (script.js keeps it and adds the others):
+  // the admin's hero pictures, or else the cities' pictures - the same order the script uses
+  const chosen = (data.hero && Array.isArray(data.hero.images) ? data.hero.images.filter(Boolean) : [])[0] || (cities.find(c => c.image) || {}).image;
+  if (chosen) html = html.replace(/<img class="hero-slide active"[^>]*>/, () => `<img class="hero-slide active" src="${esc(shownImg(chosen, 1600))}" alt="" width="1600" height="900" fetchpriority="high">`);
   const cityById = new Map(cities.map(c => [c.id, c]));
   const cityName = (x) => (ar && cityById.get(x.city_id) && cityById.get(x.city_id).name_ar) || tr(x.city);
   let out = html;
@@ -196,8 +200,9 @@ module.exports = async function handler(req, res) {
     } catch (_) { /* keep the English source; i18n.js translates it in the browser */ }
   }
   // the hero, call-to-action and lead texts the admin wrote, in the page's language
+  let content = {};
   if (page === '/') {
-    try { html = applyHomeContent(html, await homeContent(), ar); } catch (_) { /* script.js applies them */ }
+    try { content = await homeContent(); html = applyHomeContent(html, content, ar); } catch (_) { /* script.js applies them */ }
   }
 
   // canonical + hreflang in the first HTML (i18n.js writes the same values
@@ -227,7 +232,7 @@ module.exports = async function handler(req, res) {
   try {
     const rows = await Promise.all(tables.map(t => fetchTable(t, page)));
     if (page === '/') {
-      try { html = await homeCards(html, Object.fromEntries(tables.map((t, i) => [t, rows[i]])), ar); out = html; } catch (_) { /* keep the static cards */ }
+      try { html = await homeCards(html, Object.assign(Object.fromEntries(tables.map((t, i) => [t, rows[i]])), { hero: content.hero }), ar); out = html; } catch (_) { /* keep the static cards */ }
     }
     const data = {}, partial = {};
     tables.forEach((t, i) => {

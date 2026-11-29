@@ -9,12 +9,31 @@ window.UO = (id, w = 900) =>
   !id ? '' :
   /^https?:\/\//.test(id) ? id :
   `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${w}&q=80`;
+const copiesOf = (original) => {
+  const m = original.match(/^https:\/\/pub-[a-z0-9]+\.r2\.dev\/([^?#]+)$/);
+  const sizes = m && window.__IMG && window.__IMG[m[1]];
+  return sizes && sizes.length ? { name: m[1], sizes } : null;
+};
 window.U = (id, w = 900) => {
   const o = window.UO(id, w);
-  const m = o.match(/^https:\/\/pub-[a-z0-9]+\.r2\.dev\/([^?#]+)$/);
-  const have = m && window.__IMG && window.__IMG[m[1]];
-  return have ? '/_img/' + m[1] + '-' + (have.find(s => s >= w * 0.88) || have[have.length - 1]) + '.webp' : o;
+  const c = copiesOf(o);
+  return c ? '/_img/' + c.name + '-' + (c.sizes.find(s => s >= w * 0.88) || c.sizes[c.sizes.length - 1]) + '.webp' : o;
 };
+/* srcset / sizes attributes for an <img>, so a phone downloads a phone-sized copy */
+window.SRCSET = (id) => {
+  const c = copiesOf(window.UO(id));
+  return c && c.sizes.length > 1 ? c.sizes.map(s => '/_img/' + c.name + '-' + s + '.webp ' + s + 'w').join(', ') : '';
+};
+window.imgSet = (id, sizes) => { const s = window.SRCSET(id); return s ? ' srcset="' + s + '" sizes="' + sizes + '"' : ''; };
+window.SIZES = {
+  card: '(max-width: 700px) 92vw, (max-width: 1100px) 46vw, 31vw',
+  half: '(max-width: 800px) 92vw, 46vw',
+  hero: '(max-width: 700px) 70vw, 100vw'
+};
+/* the width to ask for where srcset cannot be used (CSS backgrounds) */
+window.screenWidth = (small, large) => (window.innerWidth * Math.min(window.devicePixelRatio || 1, 2) < 1000 ? small : large);
+/* the address written in structured data: the copy on this site's domain, in full */
+window.UL = (id) => { const u = window.U(id, 1600); return u.charAt(0) === '/' ? 'https://www.aqar-factory.com' + u : u; };
 
 /* Card galleries used to load EVERY slide of EVERY card up front (~20 MB on the
    projects page). Slides now carry data-bg: the visible one loads when its card
@@ -23,6 +42,11 @@ window.U = (id, w = 900) => {
   window.loadSlide = function (el) {
     const u = el && el.dataset && el.dataset.bg;
     if (u) { el.style.backgroundImage = "url('" + u + "')"; el.removeAttribute('data-bg'); }
+    if (el && el.dataset && el.dataset.src) { // an <img> slide waiting for its address
+      if (el.dataset.srcset) el.srcset = el.dataset.srcset;
+      el.src = el.dataset.src;
+      el.removeAttribute('data-src'); el.removeAttribute('data-srcset');
+    }
     // the first slide of a listing card is a real <img> (it has alt text for image
     // search); it still starts the same "load the next slide a moment later" chain
     if ((u || (el && el.tagName === 'IMG' && !el._chained)) && el.classList.contains('active') && el.nextElementSibling) {

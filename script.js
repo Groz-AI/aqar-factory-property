@@ -148,11 +148,20 @@ function unitTypesList() {
   return [...new Set(allUnits.map(u => u.type).filter(Boolean))];
 }
 
+// one photo of a card's slideshow. Only the first has an address: the next ones get theirs just
+// before they are shown (window.loadSlide in data.js), not all together on page load
+function cardSlide(g, i, altName) {
+  const set = window.SRCSET(g);
+  const picture = i === 0
+    ? `src="${IMG(g, 900)}"${window.imgSet(g, window.SIZES.card)} loading="lazy"`
+    : `data-src="${IMG(g, 900)}"${set ? ` data-srcset="${set}" sizes="${window.SIZES.card}"` : ''}`;
+  return `<img class="pg-slide${i === 0 ? ' active' : ''}" ${picture} alt="${altName}" width="900" height="600">`;
+}
+
 function unitCardHTML(u) {
   const imgs = (u.gallery && u.gallery.length ? u.gallery : [u.cover]).filter(Boolean).slice(0, 5);
   const altName = escHTML(pick(u, 'name', 'nameAr'));
-  const slides = imgs.map((g, i) =>
-    `<img class="pg-slide${i === 0 ? ' active' : ''}" src="${IMG(g, 900)}" alt="${altName}" width="900" height="600" loading="lazy">`).join('');
+  const slides = imgs.map((g, i) => cardSlide(g, i, altName)).join('');
   const dots = imgs.length > 1
     ? `<div class="pg-dots">${imgs.map((_, i) => `<i class="${i === 0 ? 'on' : ''}"></i>`).join('')}</div>` : '';
   const specs = [];
@@ -234,7 +243,7 @@ function renderCities(cities, projectList) {
     const nm = escHTML((isAr() && c.name_ar) ? c.name_ar : (window.t ? t(c.name) : c.name));
     // a city without projects has no page of its own
     return `<a class="city-card${size} reveal" href="${n ? landingHref('city', c) : 'projects.html'}" aria-label="${t('View projects in')} ${nm}">
-      <img class="city-card-img" src="${IMG(c.image, w)}" alt="${nm}" width="${w}" height="${Math.round(w * 0.72)}" loading="lazy">
+      <img class="city-card-img" src="${IMG(c.image, w)}"${window.imgSet(c.image, window.SIZES.half)} alt="${nm}" width="${w}" height="${Math.round(w * 0.72)}" loading="lazy">
       <div class="city-meta"><h3>${nm}</h3><p>${c.country ? t(c.country) : ''}</p></div>
       <span class="city-count">${label}</span>
     </a>`;
@@ -247,14 +256,13 @@ function renderCities(cities, projectList) {
 function projectCardHTML(p) {
     const imgs = (p.gallery && p.gallery.length ? p.gallery : [p.cover]).filter(Boolean).slice(0, 5);
     const altName = escHTML(pick(p, 'name', 'nameAr'));
-    const slides = imgs.map((g, i) =>
-      `<img class="pg-slide${i === 0 ? ' active' : ''}" src="${IMG(g, 900)}" alt="${altName}" width="900" height="600" loading="lazy">`).join('');
+    const slides = imgs.map((g, i) => cardSlide(g, i, altName)).join('');
     const dots = imgs.length > 1
       ? `<div class="pg-dots">${imgs.map((_, i) => `<i class="${i === 0 ? 'on' : ''}"></i>`).join('')}</div>` : '';
 
     const devLine = p.developer ? `
       <div class="project-dev">
-        <span class="av${p.developerLogo ? ' has-logo' : ''}">${p.developerLogo ? `<img src="${IMG(p.developerLogo, 80)}" alt="">` : escHTML((p.developer || '·').charAt(0))}</span>
+        <span class="av${p.developerLogo ? ' has-logo' : ''}">${p.developerLogo ? `<img src="${IMG(p.developerLogo, 80)}" alt="" width="80" height="80" loading="lazy">` : escHTML((p.developer || '·').charAt(0))}</span>
         <span>${window.t ? t('Developed by') : 'Developed by'} <b>${escHTML(p.developer)}</b></span>
       </div>` : '';
 
@@ -263,7 +271,7 @@ function projectCardHTML(p) {
       <div class="project-consultants">
         <span class="pc-label">${window.t ? t('Executive Consultants') : 'Executive Consultants'}</span>
         <div class="pc-avatars">${consultants.map(c => c.logo
-          ? `<img class="pc-avatar" src="${IMG(c.logo, 60)}" alt="" title="${escHTML(c.name || '')}">`
+          ? `<img class="pc-avatar" src="${IMG(c.logo, 60)}" alt="" title="${escHTML(c.name || '')}" width="60" height="60" loading="lazy">`
           : `<span class="pc-avatar pc-avatar-fallback" title="${escHTML(c.name || '')}">${escHTML((c.name || '·').charAt(0))}</span>`
         ).join('')}</div>
         <span class="pc-names">${consultants.map(c => escHTML(c.name)).filter(Boolean).join(', ')}</span>
@@ -348,15 +356,38 @@ function initHeroGallery(cities, content) {
         '1496442226666-8d4d0e62e6e9', '1513635269975-59663e0ac1ad', '1540959733332-eab4deabeeaf'
       ])).filter(Boolean);
   if (!imgs.length) return;
-  box.innerHTML = imgs.map((g, i) =>
-    `<img class="hero-slide${i === 0 ? ' active' : ''}" src="${IMG(g, 1600)}" alt="" width="1600" height="900" loading="${i === 0 ? 'eager' : 'lazy'}"${i === 0 ? ' fetchpriority="high"' : ''}>`).join('');
-  const slides = box.querySelectorAll('.hero-slide');
+  // the first photo is already in the page (sent by the server): it stays, so it is never loaded
+  // twice. The others get their address one slide before they are shown, not all at once
+  const show = (img, g) => {
+    const set = window.SRCSET ? window.SRCSET(g) : '';
+    if (set) { img.sizes = window.SIZES.hero; img.srcset = set; } else { img.removeAttribute('srcset'); }
+    img.src = IMG(g, 1600);
+  };
+  let first = box.querySelector('img.hero-slide');
+  if (!first) { first = document.createElement('img'); first.className = 'hero-slide active'; first.alt = ''; first.fetchPriority = 'high'; }
+  // the cities may come in another order than the server saw: start with the photo already shown
+  const at = imgs.findIndex(g => IMG(g, 1600) === first.getAttribute('src'));
+  if (at > 0) imgs.unshift(imgs.splice(at, 1)[0]);
+  else if (at < 0) show(first, imgs[0]);
+  box.querySelectorAll('.hero-slide').forEach(el => { if (el !== first) el.remove(); });
+  if (!first.parentNode) box.appendChild(first);
+  const slides = [first].concat(imgs.slice(1).map(() => {
+    const img = document.createElement('img');
+    img.className = 'hero-slide'; img.alt = ''; img.width = 1600; img.height = 900;
+    box.appendChild(img);
+    return img;
+  }));
   if (slides.length < 2) return;
+  const load = (k) => { if (!slides[k].getAttribute('src')) show(slides[k], imgs[k]); };
+  setTimeout(() => load(1), 3000);
   let i = 0;
   setInterval(() => {
+    const next = (i + 1) % slides.length;
+    load(next);
     slides[i].classList.remove('active');
-    i = (i + 1) % slides.length;
+    i = next;
     slides[i].classList.add('active');
+    setTimeout(() => load((next + 1) % slides.length), 2000);
   }, 5500);
 }
 

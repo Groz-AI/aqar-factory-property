@@ -77,13 +77,13 @@
       el.classList.toggle('brand--logo-only', !c.name);
     });
     if (c.logo) {
-      var src = /^(https?:)?\/\//.test(c.logo) || /^data:/.test(c.logo)
-        ? c.logo
-        : 'https://images.unsplash.com/photo-' + c.logo + '?auto=format&fit=crop&w=160&q=80';
+      var src = c.logo;
+      var small = /^https:\/\/pub-[a-z0-9]+\.r2\.dev\/([^?#]+)$/.exec(src);
       document.querySelectorAll('.brand-mark').forEach(function (m) {
         m.innerHTML = '';
         var img = document.createElement('img');
-        img.src = src; img.alt = '';
+        img.alt = '';
+        if (small) { img.onerror = function () { this.onerror = null; this.src = src; }; img.src = '/_img/' + small[1] + '-320.webp'; } else img.src = src;
         img.style.cssText = 'width:100%;height:100%;object-fit:contain;display:block';
         m.appendChild(img);
       });

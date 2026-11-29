@@ -130,7 +130,7 @@ function populate() {
     '@type': 'Product',
     name: projTitle,
     description: desc || undefined,
-    image: project.cover ? UO(project.cover, 1600) : undefined,
+    image: project.cover ? UL(project.cover) : undefined,
     url: location.href,
     brand: orgRef,
     // only with a real price: an Offer without one is incomplete markup
@@ -152,7 +152,7 @@ function populate() {
     graph.push({
       '@type': 'Article',
       headline: projTitle, description: desc || undefined,
-      image: project.cover ? UO(project.cover, 1600) : undefined,
+      image: project.cover ? UL(project.cover) : undefined,
       articleBody, author: orgRef, publisher: orgRef,
       mainEntityOfPage: { '@type': 'WebPage', '@id': location.href }
     });
@@ -181,7 +181,7 @@ function populate() {
   if (heroImg._tid) clearInterval(heroImg._tid);
   const heroImgs = projectImages(project);
   heroImg.innerHTML = heroImgs.map((g, n) =>
-    `<div class="pg-slide${n === 0 ? ' active' : ''}" style="background-image:url('${U(g, 1600)}')"></div>`).join('');
+    `<div class="pg-slide${n === 0 ? ' active' : ''}" style="background-image:url('${U(g, window.screenWidth(960, 1600))}')"></div>`).join('');
 
   const displayName = pick(project, 'name', 'nameAr') || project.name;
   document.getElementById('projName').textContent = displayName;
@@ -225,7 +225,7 @@ function populate() {
   if (window.linkDeveloper) window.linkDeveloper(document.getElementById('devName'), project.developerId, project.developer, '');
   const devAv = document.getElementById('devAv');
   if (project.developerLogo) {
-    devAv.innerHTML = `<img src="${U(project.developerLogo, 80)}" alt="${project.developer || ''}">`;
+    devAv.innerHTML = `<img src="${U(project.developerLogo, 80)}" alt="${project.developer || ''}" width="80" height="80">`;
     devAv.classList.add('has-logo');
   } else {
     devAv.textContent = (project.developer || '·').charAt(0);
@@ -240,7 +240,7 @@ function populate() {
   const consultantsWrap = document.getElementById('consultants');
   if (consultants.length) {
     document.getElementById('consultantsList').innerHTML = consultants.map(c => `
-      <li>${c.logo ? `<img src="${U(c.logo, 100)}" alt="">` : ''}<span>${esc(c.name || '')}</span></li>`).join('');
+      <li>${c.logo ? `<img src="${U(c.logo, 100)}" alt="" width="100" height="100" loading="lazy">` : ''}<span>${esc(c.name || '')}</span></li>`).join('');
     consultantsWrap.hidden = false;
   } else {
     consultantsWrap.hidden = true;
@@ -248,7 +248,7 @@ function populate() {
 
   const galleryEl = document.getElementById('gallery');
   galleryEl.innerHTML = (project.gallery || []).map((g, i) =>
-    `<figure data-idx="${i}"><img src="${U(g, 800)}" alt="${esc(displayName)} photo ${i + 1}" loading="lazy" /></figure>`).join('');
+    `<figure data-idx="${i}"><img src="${U(g, 800)}"${window.imgSet(g, window.SIZES.card)} alt="${esc(displayName)} photo ${i + 1}" width="800" height="600" loading="lazy" /></figure>`).join('');
 
   cycleGalleries('#detailHero', '.detail-hero', 7000);
   window.scrollTo(0, 0);
@@ -351,11 +351,11 @@ document.addEventListener('keydown', e => {
 function projectCardHTML(p) {
   const imgs = projectImages(p);
   const slides = imgs.map((g, n) =>
-    `<div class="pg-slide${n === 0 ? ' active' : ''}" data-bg="${U(g, 800)}"></div>`).join('');
+    `<div class="pg-slide${n === 0 ? ' active' : ''}" data-bg="${U(g, window.screenWidth(640, 960))}"></div>`).join('');
   const dots = imgs.length > 1
     ? `<div class="pg-dots">${imgs.map((_, n) => `<i class="${n === 0 ? 'on' : ''}"></i>`).join('')}</div>` : '';
   const devLogo = p.developerLogo
-    ? `<span class="pcard-dev-logo"><img loading="lazy" src="${U(p.developerLogo, 100)}" alt="${p.developer || ''}" title="${p.developer || ''}"></span>` : '';
+    ? `<span class="pcard-dev-logo"><img loading="lazy" src="${U(p.developerLogo, 100)}" alt="${p.developer || ''}" title="${p.developer || ''}" width="100" height="100"></span>` : '';
   return `
   <a class="pcard" href="${window.buildUrl('project', p)}">
     <div class="pcard-img" data-gallery>
@@ -391,7 +391,7 @@ function unitCardHTML(u) {
   const imgs = (u.gallery || []).filter(Boolean).slice(0, 6);
   const cover = imgs.length ? imgs : [u.cover].filter(Boolean);
   const slides = cover.map((g, n) =>
-    `<div class="pg-slide${n === 0 ? ' active' : ''}" data-bg="${U(g, 800)}"></div>`).join('');
+    `<div class="pg-slide${n === 0 ? ' active' : ''}" data-bg="${U(g, window.screenWidth(640, 960))}"></div>`).join('');
   const dots = cover.length > 1
     ? `<div class="pg-dots">${cover.map((_, n) => `<i class="${n === 0 ? 'on' : ''}"></i>`).join('')}</div>` : '';
   return `

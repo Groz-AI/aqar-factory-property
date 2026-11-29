@@ -87,13 +87,13 @@
       el.classList.toggle('brand--logo-only', !c.name);
     });
     if (c.logo) {
-      var src = /^(https?:)?\/\//.test(c.logo) || /^data:/.test(c.logo)
-        ? c.logo
-        : 'https://images.unsplash.com/photo-' + c.logo + '?auto=format&fit=crop&w=160&q=80';
+      var src = c.logo;
+      var small = /^https:\/\/pub-[a-z0-9]+\.r2\.dev\/([^?#]+)$/.exec(src);
       document.querySelectorAll('.brand-mark').forEach(function (m) {
         m.innerHTML = '';
         var img = document.createElement('img');
-        img.src = src; img.alt = '';
+        img.alt = '';
+        if (small) { img.onerror = function () { this.onerror = null; this.src = src; }; img.src = '/_img/' + small[1] + '-320.webp'; } else img.src = src;
         img.style.cssText = 'width:100%;height:100%;object-fit:contain;display:block';
         m.appendChild(img);
       });
@@ -106,7 +106,7 @@
 <section class="hero" id="hero">
   <div class="hero-sky" aria-hidden="true"></div>
   <div class="hero-skyline" id="heroSkyline" aria-hidden="true">
-    <img class="hero-slide active" src="https://images.unsplash.com/photo-1486325212027-8081e485255e?auto=format&fit=crop&w=1600&q=80" alt="" width="1600" height="900" fetchpriority="high">
+    <img class="hero-slide active" src="/api/img?u=https%3A%2F%2Fpub-8984ca4087bd4a4e8908ca76e2fc6828.r2.dev%2F1788772420187-baz2u6.jpg&w=1600" alt="" width="1600" height="900" fetchpriority="high">
   </div>
   <canvas class="stars" aria-hidden="true"></canvas>
 

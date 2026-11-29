@@ -94,12 +94,12 @@ function cardHTML(p){
   // cross-fade reaches them
   const altName = String(pick(p, 'name', 'nameAr') || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const slides = imgs.map((g, n) => n === 0
-    ? `<img class="pg-slide active" src="${U(g, 800)}" alt="${altName}" width="800" height="600" loading="lazy" decoding="async">`
-    : `<div class="pg-slide" data-bg="${U(g, 800)}"></div>`).join('');
+    ? `<img class="pg-slide active" src="${U(g, 800)}"${window.imgSet(g, window.SIZES.card)} alt="${altName}" width="800" height="600" loading="lazy" decoding="async">`
+    : `<div class="pg-slide" data-bg="${U(g, window.screenWidth(640, 960))}"></div>`).join('');
   const dots = imgs.length > 1
     ? `<div class="pg-dots">${imgs.map((_, n) => `<i class="${n === 0 ? 'on' : ''}"></i>`).join('')}</div>` : '';
   const devLogo = p.developerLogo
-    ? `<span class="pcard-dev-logo"><img loading="lazy" src="${U(p.developerLogo, 100)}" alt="${p.developer || ''}" title="${p.developer || ''}"></span>` : '';
+    ? `<span class="pcard-dev-logo"><img loading="lazy" src="${U(p.developerLogo, 100)}" alt="${p.developer || ''}" title="${p.developer || ''}" width="100" height="100"></span>` : '';
   return `
   <a class="pcard" href="${window.buildUrl('project', p)}">
     <div class="pcard-img" data-gallery>
