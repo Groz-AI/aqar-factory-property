@@ -400,7 +400,7 @@ function renderDevelopers(devs) {
   // each logo opens that developer's projects (with its paragraph, if any)
   const href = d => landingHref('developer', d);
   const item = d => d.logo
-    ? `<a class="logo" href="${href(d)}"><img src="${IMG(d.logo, 240)}" alt="${d.name}" loading="lazy"></a>`
+    ? `<a class="logo" href="${href(d)}"><img src="${IMG(d.logo, 240)}" alt="${d.name}" width="180" height="64" loading="lazy"></a>`
     : `<a class="logo" href="${href(d)}">${d.name}</a>`;
   // render the set twice so the -50% marquee loops seamlessly
   const set = devs.map(item).join('');

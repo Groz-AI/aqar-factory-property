@@ -238,11 +238,8 @@ function loadFullRows(kind) {
   if (!fullRowsPromise[kind]) {
     fullRowsPromise[kind] = (async () => {
       let rows = null;
-      try {
-        // (the database query below does it)
-      } catch (_) {}
-      if (!Array.isArray(rows) && window.store && window.store.sb) {
-        try { const { data } = await window.store.sb.from(kind).select('*').eq('published', true); rows = data; } catch (_) {}
+      if (window.sb) {
+        try { const { data } = await window.sb.from(kind).select('*').eq('published', true); rows = data; } catch (_) {}
       }
       const list = kind === 'developers' ? DEVS : CITIES;
       (rows || []).forEach(full => {
@@ -277,7 +274,8 @@ function renderIntro(){
     ? `<a href="${url}"${/^https?:/i.test(url) ? ' target="_blank" rel="noopener"' : ''}>${label}</a>` : m);
   const paras = text.split(/\n+/).map(x => x.trim()).filter(Boolean).map(x => `<p>${withLinks(x)}</p>`).join('');
   const photo = state.developer !== 'all' && row.logo ? `<img class="li-logo" src="${U(row.logo, 200)}" alt="${esc(row.name)}">` : '';
-  box.innerHTML = photo + `<h2>${esc(row.name)}</h2>${paras}`;
+  const title = state.developer === 'all' ? window.cityText(row.name) : row.name;   // a city shows its Arabic name on Arabic pages; developer names are brands
+  box.innerHTML = photo + `<h2>${esc(title)}</h2>${paras}`;
   box.hidden = false;
   if (wrap) wrap.classList.add('has-intro');
 }

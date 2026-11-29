@@ -132,6 +132,8 @@ function breadcrumbLd(items) {
   };
 }
 
+// the banner of the list page (and of an update without photos): one of the site's own photos
+const BANNER = 'https://pub-8984ca4087bd4a4e8908ca76e2fc6828.r2.dev/1784927510540-ridb5w.jpg';
 function hero({ bg, crumbs, eyebrow, h1, lead }) {
   const style = bg ? ` style="--bg:url('${esc(bg)}')"` : '';
   return `<section class="subpage-hero"${style}>
@@ -169,7 +171,7 @@ function listPage(rows, ar, cities) {
     ${used.map(c => `<button type="button" class="mu-chip" data-city="${esc(c.id)}" aria-pressed="false">${esc(c.label)}</button>`).join('')}
   </div>` : '';
   const crumbs = `<a href="${pre || '/'}">${esc(L.home)}</a><span>/</span><b>${esc(L.tab)}</b>`;
-  const body = `${hero({ bg: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1700&q=80', crumbs, eyebrow: L.eyebrow, h1: L.h1, lead: L.lead })}
+  const body = `${hero({ bg: shown(BANNER, 1600), crumbs, eyebrow: L.eyebrow, h1: L.h1, lead: L.lead })}
 <main class="container">
   ${filters}
   ${rows.length ? `<div class="blog-grid" id="muGrid">${cards}</div>
@@ -209,7 +211,7 @@ function detailPage(r, ar, city, project) {
   const gallery = photos.length ? `<div class="mu-gallery${photos.length === 1 ? ' one' : ''}">${photos.map((p, i) =>
     `<a class="mu-photo" href="${esc(imgUrl(p, 1800))}"><img src="${esc(shown(p, i === 0 ? 1200 : 700))}" alt="${esc(title)} — ${esc(L.photo)} ${i + 1}" ${i === 0 ? 'fetchpriority="high"' : 'loading="lazy"'}></a>`).join('')}</div>` : '';
   const crumbs = `<a href="${pre || '/'}">${esc(L.home)}</a><span>/</span><a href="${pre}/market_update">${esc(L.tab)}</a><span>/</span><b>${esc(title)}</b>`;
-  const body = `${hero({ bg: shown(photos[0], 1600) || 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1700&q=80', crumbs, eyebrow: [city, date].filter(Boolean).join(' · '), h1: title })}
+  const body = `${hero({ bg: shown(photos[0] || BANNER, 1600), crumbs, eyebrow: [city, date].filter(Boolean).join(' · '), h1: title })}
 <main class="container mu-wrap">
   <article class="mu-article">
     ${summary ? `<p class="mu-summary">${esc(summary)}</p>` : ''}

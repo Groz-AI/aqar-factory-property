@@ -624,7 +624,6 @@ async function handleStatic(req, res, params) {
       })),
       fetchCompany()
     ]);
-    const logo = company.logo || '';
     for (const { containerId, listHtml } of injectResults) {
       html = replaceContainerContents(html, containerId, listHtml);
     }
@@ -635,7 +634,8 @@ async function handleStatic(req, res, params) {
     // projects.html/units.html are 100% client-side — this bot-served
     // response is byte-identical no matter what's in the query string)
     const pageUrl = isAr ? arUrl : enUrl;
-    const image = logo ? img(logo, 1200) : '';
+    // list and text pages have no picture of their own: the site's share picture (made by cf/build.js)
+    const image = 'https://www.aqar-factory.com/og-default.jpg';
     // Full business entity (Organization + RealEstateAgent: address, phone,
     // hours, socials - all shown on the contact page) plus WebSite on every
     // static page, and a page-type node for the pages that have one. The

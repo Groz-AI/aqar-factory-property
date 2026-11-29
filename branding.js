@@ -69,7 +69,7 @@
     if (c.logo) {
       const src = imgURL(c.logo, 160);
       document.querySelectorAll('.brand-mark').forEach(m => {
-        m.innerHTML = `<img src="${esc(src)}" alt="${esc(c.name || '')}" style="width:100%;height:100%;object-fit:contain;display:block">`;
+        m.innerHTML = `<img src="${esc(src)}" alt="${esc(c.name || '')}" width="320" height="210" style="width:100%;height:100%;object-fit:contain;display:block">`;
       });
 
       // ---- favicon: use the same uploaded logo ----

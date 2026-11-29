@@ -1,14 +1,27 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-VEY6DJ9GKT"></script>
+<!-- Google tag (gtag.js): events are queued at once; the library loads after the page is ready,
+     or on the first touch, click or key press -->
 <script>
   window.dataLayer = window.dataLayer || [];
   function gtag(){dataLayer.push(arguments);}
   gtag('js', new Date());
-
   gtag('config', 'G-VEY6DJ9GKT');
+  (function () {
+    var done, events = ['pointerdown', 'keydown', 'touchstart', 'scroll'];
+    function load() {
+      if (done) return;
+      done = 1;
+      events.forEach(function (e) { removeEventListener(e, load); });
+      var s = document.createElement('script');
+      s.async = true;
+      s.src = 'https://www.googletagmanager.com/gtag/js?id=G-VEY6DJ9GKT';
+      document.head.appendChild(s);
+    }
+    events.forEach(function (e) { addEventListener(e, load, { passive: true }); });
+    addEventListener('load', function () { setTimeout(load, 4000); });
+  })();
 </script>
 <meta charset="UTF-8" />
 <link rel="icon" href="/favicon.ico" sizes="48x48">
@@ -26,7 +39,6 @@
      both), and i18n.js's injectSeoLinks() adds the explicit per-language
      canonical + hreflang from the real URL on every load, before paint. -->
 <link rel="preconnect" href="https://api.aqar-factory.com" crossorigin />
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..900;1,9..144,300..900&family=Hanken+Grotesk:wght@300..700&family=Cairo:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
@@ -87,7 +99,7 @@
       document.querySelectorAll('.brand-mark').forEach(function (m) {
         m.innerHTML = '';
         var img = document.createElement('img');
-        img.alt = '';
+        img.alt = ''; img.width = 320; img.height = 210;
         if (small) { img.onerror = function () { this.onerror = null; this.src = src; }; img.src = '/_img/' + small[1] + '-320.webp'; } else img.src = src;
         img.style.cssText = 'width:100%;height:100%;object-fit:contain;display:block';
         m.appendChild(img);
@@ -98,7 +110,7 @@
 </script>
 
 <!-- HERO -->
-<section class="subpage-hero" style="--bg:url('https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1700&q=80')">
+<section class="subpage-hero" style="--bg:url('/api/img?u=https%3A%2F%2Fpub-8984ca4087bd4a4e8908ca76e2fc6828.r2.dev%2F1786309977213-zkmxmk.jfif&w=1600')">
   <div class="container subpage-hero-in">
     <div class="breadcrumb light"><a href="/" data-i18n>Home</a><span>/</span><b data-i18n>About Us</b></div>
     <p class="sub-eyebrow" data-i18n>Est. 2014 · A boutique real-estate house</p>
@@ -124,7 +136,7 @@
   </div>
 
   <div class="container about-figure reveal">
-    <div class="about-figure-img" style="background-image:url('https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1500&q=80')"></div>
+    <div class="about-figure-img" style="background-image:url('/api/img?u=https%3A%2F%2Fpub-8984ca4087bd4a4e8908ca76e2fc6828.r2.dev%2F1794743698586-vjzo9z.webp&w=1600')"></div>
     <div class="about-figure-badge">
       <span class="afb-num">10<i data-i18n>yrs</i></span>
       <span class="afb-label" data-i18n>curating spaces people are proud to call their own</span>
@@ -193,7 +205,7 @@
         <p data-i18n>Whether you're buying, selling or simply curious about the market, our team is ready when you are.</p>
         <a href="contact.html" class="btn btn-light" data-i18n>Get in touch</a>
       </div>
-      <div class="cta-img" style="background-image:url('https://images.unsplash.com/photo-1582407947304-fd86f028f716?auto=format&fit=crop&w=900&q=80')"></div>
+      <div class="cta-img" style="background-image:url('/api/img?u=https%3A%2F%2Fpub-8984ca4087bd4a4e8908ca76e2fc6828.r2.dev%2F1787587894642-5hwn9i.jpeg&w=960')"></div>
     </div>
   </div>
 </section>
@@ -217,7 +229,6 @@
 </footer>
 
 <script src="i18n.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
 <script src="config.js"></script>
 <script src="data.js"></script>
 <script>

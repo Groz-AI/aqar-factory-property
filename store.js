@@ -6,24 +6,57 @@
 (function () {
   const cfg = window.SUPA || {};
   const supaConfigured = !!(cfg.url && !/YOUR_/.test(cfg.url) && cfg.anonKey && !/YOUR_/.test(cfg.anonKey));
-  const cloud = !!(window.supabase && supaConfigured);
-  // real Supabase when configured, otherwise the local (localStorage) backend —
-  // but ONLY fall back to the local mock when Supabase was never configured in
-  // the first place (genuine local/demo mode). If real credentials ARE set but
-  // the supabase-js CDN script simply failed to load this one time (ad-blocker,
-  // network hiccup, a blocked CDN — all things this exact team hit while testing
-  // this very site from a filtered network), `window.supabase` is missing even
-  // though the real backend is the intended one. Treating that the same as
-  // local-demo-mode used to silently swap every visitor to a small hardcoded
-  // 8-project demo catalog and make the contact form / newsletter signup
-  // insert into that visitor's own browser storage while reporting success —
-  // a real lead vanishing with no error shown to them or to the business.
-  // Leaving `sb` null here instead makes every store.js call fall through to
-  // its own existing "not configured" branch: reads still show the bundled
-  // fallback content (unchanged), but writes correctly report a real error.
-  const sb = cloud ? window.supabase.createClient(cfg.url, cfg.anonKey)
-           : (!supaConfigured && window.RealteekLocal) ? window.RealteekLocal.makeClient() : null;
-  const configured = cloud || (!supaConfigured && !!window.RealteekLocal);
+  const cloud = supaConfigured;
+
+  // The few database calls the public pages make, sent straight to its REST address, with the same
+  // answers ({ data, error }) as the supabase library - which visitors no longer download.
+  function restClient(url, key) {
+    const auth = { apikey: key, Authorization: 'Bearer ' + key };
+    const send = async (path, options) => {
+      try {
+        const r = await fetch(url + '/rest/v1/' + path, options);
+        const text = await r.text();
+        let body = null;
+        try { body = text ? JSON.parse(text) : null; } catch (_) { body = { message: text.slice(0, 200) }; }
+        return r.ok ? { data: body, error: null, status: r.status } : { data: null, error: body || { message: 'HTTP ' + r.status }, status: r.status };
+      } catch (e) {
+        return { data: null, error: { message: (e && e.message) || String(e) }, status: 0 };
+      }
+    };
+    const quoted = (v) => '"' + String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+    return {
+      from(table) {
+        let method = 'GET', body;
+        const params = [];
+        const add = (k, v) => { params.push(encodeURIComponent(k) + '=' + encodeURIComponent(v)); return query; };
+        const query = {
+          select: (cols) => add('select', String(cols || '*').replace(/\s+/g, '')),
+          eq: (col, v) => add(col, 'eq.' + v),
+          in: (col, list) => add(col, 'in.(' + list.map(quoted).join(',') + ')'),
+          order: (col, o) => add('order', col + (o && o.ascending === false ? '.desc' : '.asc')),
+          limit: (n) => add('limit', n),
+          insert: (list) => { method = 'POST'; body = list; return query; },
+          delete: () => { method = 'DELETE'; return query; },
+          then(done, failed) {
+            const headers = Object.assign({}, auth);
+            if (method !== 'GET') headers.Prefer = 'return=minimal';
+            if (body !== undefined) headers['Content-Type'] = 'application/json';
+            return send(table + (params.length ? '?' + params.join('&') : ''), { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }).then(done, failed);
+          }
+        };
+        return query;
+      },
+      rpc(name, args) {
+        return send('rpc/' + name, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, auth), body: JSON.stringify(args || {}) });
+      }
+    };
+  }
+
+  // the real database when configured, otherwise the local (localStorage) demo backend - never the
+  // demo one when real details are set, so a lead can not disappear into a visitor's own browser
+  const sb = cloud ? restClient(cfg.url, cfg.anonKey)
+           : window.RealteekLocal ? window.RealteekLocal.makeClient() : null;
+  const configured = cloud || !!window.RealteekLocal;
   window.sb = sb;
   window.SUPA_READY = configured;
 
@@ -442,22 +475,31 @@
     });
   }
 
-  // Cloud mode: subscribe to Supabase Realtime so an admin edit refreshes any
-  // open public page within a moment (requires the tables to be in the
-  // supabase_realtime publication — see schema.sql).
-  if (cloud && sb && typeof sb.channel === 'function') {
-    try {
-      const TABLES = ['content_blocks', 'projects', 'cities', 'testimonials', 'developers', 'blog_posts', 'units'];
-      let reloadT;
-      const ch = sb.channel('realteek-public');
-      TABLES.forEach(table => {
-        ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => {
-          clearTimeout(reloadT);
-          reloadT = setTimeout(() => location.reload(), 400);
-        });
-      });
-      ch.subscribe();
-    } catch (_) { /* realtime not available — pages still update on next load */ }
+  // Cloud mode, in a browser that has used the admin: an open public page refreshes by itself when
+  // something is edited (database realtime). Only there is the supabase library loaded, after the
+  // page is ready; visitors never download it.
+  const adminBrowser = () => { try { return !!localStorage.getItem('aqar_publish'); } catch (_) { return false; } };
+  if (cloud && adminBrowser()) {
+    window.addEventListener('load', () => {
+      const lib = document.createElement('script');
+      lib.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0';
+      lib.onload = () => {
+        try {
+          const live = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { persistSession: false } });
+          const TABLES = ['content_blocks', 'projects', 'cities', 'testimonials', 'developers', 'blog_posts', 'units'];
+          let reloadT;
+          const ch = live.channel('realteek-public');
+          TABLES.forEach(table => {
+            ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => {
+              clearTimeout(reloadT);
+              reloadT = setTimeout(() => location.reload(), 400);
+            });
+          });
+          ch.subscribe();
+        } catch (_) { /* realtime not available - pages still update on next load */ }
+      };
+      document.head.appendChild(lib);
+    });
   }
 
   // makes `el` read "<prefix><developer name>" with the name linking to that

@@ -255,10 +255,35 @@ function finishHtml(html, crawler = false) {
   const resolved = html
     // server-built addresses of Vercel's resizer -> the copy made above (or the original)
     .replace(/\/api\/img\?u=([^"'&\s)]+)(?:&amp;|&)w=(\d+)/g, (m, u, w) => shownImage(decodeURIComponent(u), Number(w)));
-  return finishImages(resolved, crawler)
+  return withShareImage(finishImages(resolved, crawler))
     .replace(/<script src="data\.js"><\/script>/, '<script src="/_img/manifest.js"></script>\n<script src="data.js"></script>')
     // lists inlined at build time are only for the first paint: store.js fetches the current ones
     .replace(/<script src="store\.js"><\/script>/, (m) => (html.includes('window.__PRELOAD=') ? '<script>window.__PRELOAD_STATIC=1;</script>\n' : '') + m);
+}
+
+/* ---------- the share picture for pages without one: the logo on white, 1200x630 ---------- */
+let shareImage = false;
+async function buildShareImage() {
+  try {
+    const block = (await rows('content_blocks', 'select=value&key=eq.company'))[0];
+    const logo = block && block.value && block.value.logo;
+    if (!logo || !/^https:\/\//.test(logo)) return;
+    const r = await netFetch(logo, {});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const sharp = require('sharp');
+    const mark = await sharp(Buffer.from(await r.arrayBuffer())).resize({ width: 640, height: 420, fit: 'inside' }).toBuffer();
+    const bar = await sharp({ create: { width: 1200, height: 14, channels: 3, background: '#d81b52' } }).png().toBuffer();
+    const out = await sharp({ create: { width: 1200, height: 630, channels: 3, background: '#ffffff' } })
+      .composite([{ input: mark, gravity: 'centre' }, { input: bar, left: 0, top: 616 }]).jpeg({ quality: 86 }).toBuffer();
+    write('og-default.jpg', out);
+    shareImage = true;
+  } catch (e) { log('share picture not made: ' + e.message); }
+}
+function withShareImage(html) {
+  if (!shareImage || /property="og:image"/.test(html) || !html.includes('</head>')) return html;
+  const src = `${SITE}/og-default.jpg`;
+  return html.replace(/<meta name="twitter:card" content="summary">/, '<meta name="twitter:card" content="summary_large_image">')
+    .replace('</head>', () => `<meta property="og:image" content="${src}">\n<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n<meta name="twitter:image" content="${src}">\n</head>`);
 }
 
 /* ---------- static files ---------- */
@@ -316,6 +341,7 @@ function filterPages(SchemaHelpers, cities, developers, projects) {
   log(`rows: ${projects.length} projects, ${units.length} units, ${posts.length} posts, ${cities.length} cities, ${developers.length} developers, ${updates.length} updates`);
 
   await buildImages();
+  await buildShareImage();
   write('_img/manifest.js', `window.__IMG=${JSON.stringify(manifest)};\n`);
   await copyStatic();
 
