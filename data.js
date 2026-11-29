@@ -26,9 +26,10 @@ window.SRCSET = (id) => {
 };
 window.imgSet = (id, sizes) => { const s = window.SRCSET(id); return s ? ' srcset="' + s + '" sizes="' + sizes + '"' : ''; };
 window.SIZES = {
-  card: '(max-width: 700px) 92vw, (max-width: 1100px) 46vw, 31vw',
+  card: '(max-width: 700px) and (min-resolution: 2.5dppx) 60vw, (max-width: 700px) 85vw, (max-width: 1100px) 46vw, 31vw',
   half: '(max-width: 800px) 92vw, 46vw',
-  hero: '(max-width: 700px) 70vw, 100vw'
+  // the hero fills a tall box on phones, so it asks for more than the screen width (960px on most phones)
+  hero: '(max-width: 700px) and (min-resolution: 2.5dppx) 70vw, 100vw'
 };
 /* the width to ask for where srcset cannot be used (CSS backgrounds) */
 window.screenWidth = (small, large) => (window.innerWidth * Math.min(window.devicePixelRatio || 1, 2) < 1000 ? small : large);

@@ -218,7 +218,7 @@ function shownImage(original, width) {
 }
 const R2_PHOTO = /^https:\/\/pub-[a-z0-9]+\.r2\.dev\/([^?#"'\s]+)$/;
 // the same "sizes" values as window.SIZES in data.js
-const SIZES = { card: '(max-width: 700px) 92vw, (max-width: 1100px) 46vw, 31vw', half: '(max-width: 800px) 92vw, 46vw', hero: '(max-width: 700px) 70vw, 100vw' };
+const SIZES = { card: '(max-width: 700px) and (min-resolution: 2.5dppx) 60vw, (max-width: 700px) 85vw, (max-width: 1100px) 46vw, 31vw', half: '(max-width: 800px) 92vw, 46vw', hero: '(max-width: 700px) and (min-resolution: 2.5dppx) 70vw, 100vw' };
 const srcsetOf = (name) => (manifest[name] && manifest[name].length > 1 ? manifest[name].map(s => `/_img/${name}-${s}.webp ${s}w`).join(', ') : '');
 
 // the photos written into the page by the server: the copies on this site's domain instead of the
