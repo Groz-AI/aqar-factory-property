@@ -114,7 +114,8 @@ const normalize = (p) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
 /* ---------- photos: resized copies made once, here ---------- */
 const manifest = {};
 function wantedSizes(table, key) {
-  if (/logo/i.test(key)) return [320];
+  // the company logo is drawn small in every header; developer logos are drawn larger
+  if (/logo/i.test(key)) return table === 'content_blocks' ? [160, 320] : [320];
   // 640 for phones, 960 for cards, 1600 for large photos (the pages pick with srcset)
   if (table === 'cities') return [640, 960, 1600];
   if (/consultant|unit_types|avatar/i.test(key)) return [320, 960];

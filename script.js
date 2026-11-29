@@ -361,7 +361,8 @@ function initHeroGallery(cities, content) {
   const show = (img, g) => {
     const set = window.SRCSET ? window.SRCSET(g) : '';
     if (set) { img.sizes = window.SIZES.hero; img.srcset = set; } else { img.removeAttribute('srcset'); }
-    img.src = IMG(g, 1600);
+    // browsers choose from srcset; the plain address is phone-sized on a phone all the same
+    img.src = IMG(g, window.screenWidth ? window.screenWidth(960, 1600) : 1600);
   };
   let first = box.querySelector('img.hero-slide');
   if (!first) { first = document.createElement('img'); first.className = 'hero-slide active'; first.alt = ''; first.fetchPriority = 'high'; }

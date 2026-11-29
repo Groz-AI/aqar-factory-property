@@ -105,7 +105,7 @@
         m.innerHTML = '';
         var img = document.createElement('img');
         img.alt = ''; img.width = 320; img.height = 210;
-        if (small) { img.onerror = function () { this.onerror = null; this.src = src; }; img.src = '/_img/' + small[1] + '-320.webp'; } else img.src = src;
+        if (small) { img.onerror = function () { this.onerror = null; this.src = src; }; img.src = '/_img/' + small[1] + '-160.webp'; } else img.src = src;
         img.style.cssText = 'width:100%;height:100%;object-fit:contain;display:block';
         m.appendChild(img);
       });
