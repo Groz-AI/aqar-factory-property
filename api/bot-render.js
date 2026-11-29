@@ -101,6 +101,36 @@ async function fetchRow(table, slug, rich) {
   }
 }
 
+// a price written without a currency gets one ("يبدأ من 24,962,000" -> "… 24,962,000 جنيه")
+function withCurrency(price, isAr) {
+  const s = String(price == null ? '' : price).trim();
+  if (!s || /جنيه|ج\.م|ج م|egp|دولار|usd|\$|pound|يورو|€|\bLE\b/i.test(s)) return s;
+  const unit = isAr ? ' جنيه' : ' EGP';
+  if (/^\d+$/.test(s)) return Number(s).toLocaleString('en-US') + unit;
+  const m = s.match(/\d{1,3}(?:,\d{3})+|\d{5,}|\d+(?:\.\d+)?\s*(?:مليون|ملايين|ألف|الف|million)/i);
+  return m ? s.slice(0, m.index + m[0].length) + unit + s.slice(m.index + m[0].length) : s;
+}
+// "English text | النص العربي" typed into one field: the part in the page's language (as store.js does)
+function oneLanguage(value, isAr) {
+  const parts = String(value == null ? '' : value).split(' | ').map(x => x.trim()).filter(Boolean);
+  const arabic = (x) => /[؀-ۿ]/.test(x);
+  if (parts.length !== 2 || arabic(parts[0]) === arabic(parts[1])) return value;
+  return parts.find(x => arabic(x) === isAr);
+}
+// "9 September 2026" / "9 سبتمبر 2026"
+function readableDate(value, isAr) {
+  const d = new Date(value);
+  return isNaN(d) ? String(value || '') : d.toLocaleDateString(isAr ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+// on /ar the stored English values (category, status, country, city, unit type…) are shown in Arabic:
+// the admin's Arabic names of categories and cities first, then the site's dictionary
+async function arabicWords() {
+  const [dict, categories, cities] = await Promise.all([loadDict().catch(() => ({})), fetchList('categories', 'select=name,name_ar'), allCities()]);
+  const names = {};
+  categories.concat(cities).forEach(r => { if (r.name && r.name_ar) names[r.name] = r.name_ar; });
+  return (v) => { const k = String(v == null ? '' : v).trim(); return names[k] || dict[k] || v; };
+}
+
 // the developer fact of a project / unit page: links to the developer's own
 // page (/developer/<slug>) when there is one, plain text otherwise
 async function developerFact(devId, devName, isAr) {
@@ -441,27 +471,27 @@ const BOT_CSS = 'body{margin:0 auto;max-width:860px;padding:16px;font:17px/1.7 -
   'table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse}td,th{border:1px solid #d9dee3;padding:6px 10px;text-align:start;vertical-align:top}' +
   'a{color:#b3123b}nav{font-size:.95rem;line-height:2}ul,ol{padding-inline-start:1.4em}';
 
-function pageHTML({ title, description, image, url, canonicalUrl, hreflangEn, hreflangAr, type, facts, bodyText, bodyBlocks, amenities, gallery, consultants, brochurePdf, related, projectUnits, faqPairs, parentProject, crumb, relatedArticles, relatedProjects, isAr, jsonLd }) {
+function pageHTML({ noindex, singleLanguage, title, description, image, url, canonicalUrl, hreflangEn, hreflangAr, type, facts, bodyText, bodyBlocks, amenities, gallery, consultants, brochurePdf, related, projectUnits, faqPairs, parentProject, crumb, relatedArticles, relatedProjects, isAr, jsonLd }) {
   const linkList = (heading, list) => ((list && list.length) ? `<h2>${heading}</h2><ul>${list.map(r => `<li><a href="${esc(r.url)}">${esc(r.name)}</a></li>`).join('')}</ul>` : '');
   const articleLinks = linkList(isAr ? 'مقالات ذات صلة' : 'Related articles', relatedArticles) + linkList(isAr ? 'مشاريع ذات صلة' : 'Related projects', relatedProjects);
   const factsList = facts.length
-    ? `<h2>Key facts</h2><ul>${facts.map(([k, v]) => `<li><b>${esc(k)}:</b> ${v && v.href ? `<a href="${esc(v.href)}">${esc(v.text)}</a>` : esc(v)}</li>`).join('')}</ul>` : '';
+    ? `<h2>${isAr ? 'معلومات أساسية' : 'Key facts'}</h2><ul>${facts.map(([k, v]) => `<li><b>${esc(k)}:</b> ${v && v.href ? `<a href="${esc(v.href)}">${esc(v.text)}</a>` : esc(v)}</li>`).join('')}</ul>` : '';
   const amenitiesList = (amenities && amenities.length)
-    ? `<h2>Amenities</h2><ul>${amenities.map(a => `<li>${esc(a)}</li>`).join('')}</ul>` : '';
+    ? `<h2>${isAr ? 'المرافق والخدمات' : 'Amenities'}</h2><ul>${amenities.map(a => `<li>${esc(a)}</li>`).join('')}</ul>` : '';
   const consultantsList = (consultants && consultants.length)
-    ? `<h2>Consultants</h2><ul>${consultants.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : '';
-  const brochureLink = brochurePdf ? `<p><a href="${esc(brochurePdf)}">Brochure (PDF)</a></p>` : '';
+    ? `<h2>${isAr ? 'الاستشاريون' : 'Consultants'}</h2><ul>${consultants.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : '';
+  const brochureLink = brochurePdf ? `<p><a href="${esc(brochurePdf)}">${isAr ? 'الكتيّب (PDF)' : 'Brochure (PDF)'}</a></p>` : '';
   const galleryHtml = (gallery && gallery.length)
-    ? `<h2>Gallery (${gallery.length} photos)</h2>` + gallery.map((g, i) => `<img src="${esc(g)}" alt="${esc(title)} – ${isAr ? 'صورة' : 'photo'} ${i + 1}">`).join('')
+    ? `<h2>${isAr ? `معرض الصور (${gallery.length})` : `Gallery (${gallery.length} photos)`}</h2>` + gallery.map((g, i) => `<img src="${esc(g)}" alt="${esc(title)} – ${isAr ? 'صورة' : 'photo'} ${i + 1}">`).join('')
     : '';
   const projectUnitsHtml = (projectUnits && projectUnits.length)
-    ? `<h2>Units in this project</h2><ul>${projectUnits.map(r => `<li><a href="${esc(r.url)}">${esc(r.name)}</a></li>`).join('')}</ul>`
+    ? `<h2>${isAr ? 'وحدات المشروع' : 'Units in this project'}</h2><ul>${projectUnits.map(r => `<li><a href="${esc(r.url)}">${esc(r.name)}</a></li>`).join('')}</ul>`
     : '';
   const faqHtml = (faqPairs && faqPairs.length)
     ? `<section><h2>${isAr ? 'الأسئلة الشائعة' : 'Frequently Asked Questions'}</h2>${SchemaHelpers.faqItemsHtml(faqPairs)}</section>`
     : '';
   const relatedHtml = (related && related.length)
-    ? `<h2>Related, from the same developer</h2><ul>${related.map(r => `<li><a href="${esc(r.url)}">${esc(r.name)}</a></li>`).join('')}</ul>`
+    ? `<h2>${isAr ? 'من نفس المطوّر' : 'Related, from the same developer'}</h2><ul>${related.map(r => `<li><a href="${esc(r.url)}">${esc(r.name)}</a></li>`).join('')}</ul>`
     : '';
   const parentHtml = parentProject
     ? `<p>${isAr ? 'جزء من مشروع' : 'Part of project'}: <a href="${esc(parentProject.url)}">${esc(parentProject.name)}</a></p>`
@@ -483,9 +513,9 @@ function pageHTML({ title, description, image, url, canonicalUrl, hreflangEn, hr
 <link rel="icon" type="image/png" href="/icon-192.png" sizes="192x192">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="canonical" href="${esc(canonicalUrl)}">
-<link rel="alternate" hreflang="en" href="${esc(hreflangEn)}">
+${singleLanguage ? '' : `<link rel="alternate" hreflang="en" href="${esc(hreflangEn)}">
 <link rel="alternate" hreflang="ar" href="${esc(hreflangAr)}">
-<link rel="alternate" hreflang="x-default" href="${esc(hreflangEn)}">
+<link rel="alternate" hreflang="x-default" href="${esc(hreflangEn)}">`}${noindex ? '<meta name="robots" content="noindex,follow">' : ''}
 <meta property="og:type" content="${type}">
 <meta property="og:site_name" content="Aqar Factory">
 <meta property="og:title" content="${esc(title)}">
@@ -751,6 +781,7 @@ async function handleDetail(req, res, params) {
   }
 
   const pick = (en, ar) => (isAr && row[ar]) ? row[ar] : row[en];
+  const tr = isAr && richMode ? await arabicWords() : (v) => v;
   // pick() treats an empty [] as "filled", but the page itself falls back to
   // the English blocks when the Arabic ones are empty - content blocks have
   // to follow the page, not pick()
@@ -772,7 +803,7 @@ async function handleDetail(req, res, params) {
     description = pick('seo_description', 'seo_description_ar') || pick('excerpt', 'excerpt_ar');
     image = img(row.cover, 1200);
     if (row.author_name) facts.push([isAr ? 'الكاتب' : 'Author', row.author_name]);
-    if (row.published_at) facts.push([isAr ? 'تاريخ النشر' : 'Published', row.published_at]);
+    if (row.published_at) facts.push([isAr ? 'تاريخ النشر' : 'Published', readableDate(row.published_at, isAr)]);
     const tags = pick('tags', 'tags_ar') || row.tags;
     if (tags && tags.length) facts.push([isAr ? 'الوسوم' : 'Tags', tags.join(', ')]);
     bodyText = richMode ? description + ' ' + blocksToText(pick('blocks', 'blocks_ar')) : description;
@@ -798,22 +829,22 @@ async function handleDetail(req, res, params) {
       || row.tagline || '';
     image = img(row.cover, 1200);
     if (row.developer) facts.push([isAr ? 'المطوّر' : 'Developer', richMode ? await developerFact(row.developer_id, row.developer, isAr) : row.developer]);
-    if (row.location) facts.push([isAr ? 'الموقع' : 'Location', row.location]);
-    if (row.city) facts.push([isAr ? 'المدينة' : 'City', row.city]);
-    if (row.country) facts.push([isAr ? 'الدولة' : 'Country', row.country]);
-    if (row.category) facts.push([isAr ? 'الفئة' : 'Category', row.category]);
-    if (row.status) facts.push([isAr ? 'الحالة' : 'Status', row.status]);
+    if (row.location) facts.push([isAr ? 'الموقع' : 'Location', tr(oneLanguage(row.location, isAr))]);
+    if (row.city) facts.push([isAr ? 'المدينة' : 'City', tr(row.city)]);
+    if (row.country) facts.push([isAr ? 'الدولة' : 'Country', tr(row.country)]);
+    if (row.category) facts.push([isAr ? 'الفئة' : 'Category', tr(row.category)]);
+    if (row.status) facts.push([isAr ? 'الحالة' : 'Status', tr(row.status)]);
     if (row.year) facts.push([isAr ? 'السنة' : 'Year', row.year]);
-    if (row.price) facts.push([isAr ? 'السعر' : 'Price', row.price]);
+    if (row.price) facts.push([isAr ? 'السعر' : 'Price', withCurrency(row.price, isAr)]);
     if (row.units) facts.push([isAr ? 'عدد الوحدات' : 'Units', row.units]);
     if (row.floors) facts.push([isAr ? 'الطوابق' : 'Floors', row.floors]);
     if (row.area) facts.push([isAr ? 'مساحة الوحدة' : 'Unit size', row.area]);
-    if (row.handover) facts.push([isAr ? 'التسليم' : 'Handover', row.handover]);
+    if (row.handover) facts.push([isAr ? 'التسليم' : 'Handover', tr(row.handover)]);
     if (row.is_rental) facts.push([isAr ? 'إيجار' : 'Rental', isAr ? 'نعم' : 'Yes']);
-    if (Array.isArray(row.unit_types) && row.unit_types.length) facts.push([isAr ? 'أنواع الوحدات' : 'Unit types', row.unit_types.join(', ')]);
+    if (Array.isArray(row.unit_types) && row.unit_types.length) facts.push([isAr ? 'أنواع الوحدات' : 'Unit types', row.unit_types.map(tr).join(isAr ? '، ' : ', ')]);
     bodyText = richMode ? (description + ' ' + blocksToText(pick('about_blocks', 'about_blocks_ar'))).trim() : description;
     if (richMode) {
-      amenities = row.amenities || [];
+      amenities = (row.amenities || []).map(tr);
       gallery = (row.gallery || []).map(g => img(g, 800));
       consultants = (Array.isArray(row.consultants) ? row.consultants : []).map(c => c && c.name).filter(Boolean);
       brochurePdf = row.brochure_pdf || '';
@@ -840,13 +871,13 @@ async function handleDetail(req, res, params) {
     // project_id, with the developer set on the parent project instead (see
     // richMode block below, which fetches the linked project and fills these in)
     let devId = row.developer_id, devName = row.developer;
-    if (row.type) facts.push([isAr ? 'النوع' : 'Type', row.type]);
-    if (row.badge) facts.push([isAr ? 'الوسم' : 'Badge', row.badge]);
-    if (row.price) facts.push([isAr ? 'السعر' : 'Price', row.price]);
+    if (row.type) facts.push([isAr ? 'النوع' : 'Type', tr(row.type)]);
+    if (row.badge) facts.push([isAr ? 'الوسم' : 'Badge', tr(row.badge)]);
+    if (row.price) facts.push([isAr ? 'السعر' : 'Price', withCurrency(row.price, isAr)]);
     if (row.beds) facts.push([isAr ? 'غرف النوم' : 'Bedrooms', row.beds]);
     if (row.baths) facts.push([isAr ? 'دورات المياه' : 'Bathrooms', row.baths]);
     if (row.area) facts.push([isAr ? 'المساحة' : 'Area', row.area]);
-    if (row.location) facts.push([isAr ? 'الموقع' : 'Location', row.location]);
+    if (row.location) facts.push([isAr ? 'الموقع' : 'Location', tr(oneLanguage(row.location, isAr))]);
     bodyText = richMode ? (description + ' ' + blocksToText(pick('description_blocks', 'description_blocks_ar'))).trim() : description;
     if (richMode) {
       gallery = (row.gallery || []).map(g => img(g, 800));
@@ -893,6 +924,10 @@ async function handleDetail(req, res, params) {
   const rawSlugAr = (HAS_SLUG_AR[table] && row.slug_ar) ? String(row.slug_ar).replace(/^\/+|\/+$/g, '') : rawSlug;
   const hreflangEn = `https://www.aqar-factory.com/${kindPath}/${encodeURIComponent(rawSlug)}`;
   const hreflangAr = `https://www.aqar-factory.com/ar/${kindPath}/${encodeURIComponent(rawSlugAr)}`;
+  // an English page that would show Arabic text is left out of Google until it is translated, and
+  // then there is no language pair to announce (same rule as the city / developer pages)
+  const singleLanguage = !SchemaHelpers.hasEnglish(row, table);
+  const noindex = singleLanguage && !isAr;
 
   // structured data — this was entirely absent from what a bot/AI crawler
   // actually receives (the only JSON-LD anywhere on the site was injected
@@ -934,10 +969,13 @@ async function handleDetail(req, res, params) {
     };
   } else {
     const priceValue = Number(row.price_value) || 0;
+    // the brand of a home is its developer (Aqar Factory is the seller); none known, no brand
+    const devFact = facts.find(([k]) => k === (isAr ? 'المطوّر' : 'Developer'));
+    const developerName = String((devFact && (devFact[1].text || devFact[1])) || '').trim();
     const productEntity = {
       '@type': 'Product',
       name: title, description, image: image || undefined, url: canonicalUrl,
-      brand: orgRef,
+      brand: developerName ? { '@type': 'Brand', name: developerName } : undefined,
       // An Offer without a real price is an incomplete offer (Search Console
       // warns about it and Google may ignore the page's markup), so it is only
       // written when the page has a price above zero.
@@ -999,7 +1037,9 @@ async function handleDetail(req, res, params) {
 <link rel="icon" type="image/png" href="/icon-192.png" sizes="192x192">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="canonical" href="${esc(canonicalUrl)}">\n` +
-        `<link rel="alternate" hreflang="en" href="${esc(hreflangEn)}">\n<link rel="alternate" hreflang="ar" href="${esc(hreflangAr)}">\n<link rel="alternate" hreflang="x-default" href="${esc(hreflangEn)}">\n` +
+        (singleLanguage ? '<meta name="aqar:alternates" content="none">\n'
+          : `<link rel="alternate" hreflang="en" href="${esc(hreflangEn)}">\n<link rel="alternate" hreflang="ar" href="${esc(hreflangAr)}">\n<link rel="alternate" hreflang="x-default" href="${esc(hreflangEn)}">\n`) +
+        (noindex ? '<meta name="robots" content="noindex,follow">\n' : '') +
         `<meta property="og:type" content="${ogType}">\n<meta property="og:site_name" content="Aqar Factory">\n<meta property="og:title" content="${esc(title)}">\n<meta property="og:description" content="${esc(description)}">\n<meta property="og:url" content="${esc(canonicalUrl)}">\n` +
         (image ? `<meta property="og:image" content="${esc(image)}">\n` : '') +
         `<meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}">\n` +
@@ -1044,7 +1084,7 @@ async function handleDetail(req, res, params) {
       const fill = (needle, replacement) => { if (page.includes(needle)) page = page.replace(needle, () => replacement); };
       if (table !== 'blog_posts') {
         if (nameText) fill('<b id="crumbName">' + (table === 'units' ? 'Unit' : 'Project') + '</b>', `<b id="crumbName">${nameText}</b>`);
-        if (row.location) fill(`<p class="d-loc" id="${table === 'units' ? 'unitLoc' : 'projLoc'}"></p>`, `<p class="d-loc" id="${table === 'units' ? 'unitLoc' : 'projLoc'}">${esc(row.location)}</p>`);
+        if (row.location) fill(`<p class="d-loc" id="${table === 'units' ? 'unitLoc' : 'projLoc'}"></p>`, `<p class="d-loc" id="${table === 'units' ? 'unitLoc' : 'projLoc'}">${esc(oneLanguage(row.location, isAr))}</p>`);
         if (table === 'projects' && row.tagline) fill('<p class="detail-tagline" id="tagline"></p>', `<p class="detail-tagline" id="tagline">${esc(row.tagline)}</p>`);
         const aboutHtml = (bodyBlocks && blocksToSafeHtml(bodyBlocks, String(h1Text || ''), isAr ? 'صورة' : 'photo'))
           || (table === 'units' && description ? `<p>${esc(description)}</p>` : '');
@@ -1074,7 +1114,7 @@ async function handleDetail(req, res, params) {
 
   const html = pageHTML({
     title, description, image, facts, bodyText, bodyBlocks, amenities, gallery, consultants, brochurePdf, related, projectUnits,
-    faqPairs: manualFaqs, parentProject, crumb: crumbNode.itemListElement, relatedArticles, relatedProjects,
+    faqPairs: manualFaqs, parentProject, crumb: crumbNode.itemListElement, relatedArticles, relatedProjects, noindex, singleLanguage,
     url: canonicalUrl, canonicalUrl, hreflangEn, hreflangAr, isAr, jsonLd,
     type: table === 'blog_posts' ? 'article' : 'website'
   });

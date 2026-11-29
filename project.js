@@ -84,6 +84,16 @@ let ALL = [];
 let ALL_UNITS = [];
 let project = null;
 
+// the brand of a home is its developer; the name the server wrote (Arabic on /ar) is kept
+function developerBrand() {
+  try {
+    const prev = JSON.parse(document.getElementById('ldJson').textContent);
+    const brand = (prev['@graph'] || []).map(n => n && n.brand).find(b => b && b['@type'] === 'Brand');
+    if (brand) return brand;
+  } catch (_) { /* no server block */ }
+  return project.developer ? { '@type': 'Brand', name: project.developer } : undefined;
+}
+
 function populate() {
   const customTitle = pick(project, 'seoTitle', 'seoTitleAr');
   document.title = customTitle || `${pick(project, 'name', 'nameAr') || project.name} — Aqar Factory`;
@@ -132,7 +142,7 @@ function populate() {
     description: desc || undefined,
     image: project.cover ? UL(project.cover) : undefined,
     url: location.href,
-    brand: orgRef,
+    brand: developerBrand(),
     // only with a real price: an Offer without one is incomplete markup
     offers: project.priceValue > 0 ? {
       '@type': 'Offer', url: location.href, priceCurrency: 'EGP',

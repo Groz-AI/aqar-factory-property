@@ -94,8 +94,9 @@
     'Client satisfaction rate, reflecting our commitment to exceptional service.': 'معدل رضا العملاء، مما يعكس التزامنا بتقديم خدمة استثنائية.',
 
     // ---------- home: recent projects ----------
-    'Freshly delivered': 'تم تسليمها حديثًا',
-    "A look at the developments we've recently brought to life — each one designed, built and finished to an uncompromising standard.": 'نظرة على المشاريع التي أنجزناها مؤخرًا — كل منها مصمم ومبني ومجهز وفق أعلى المعايير دون تنازل.',
+    'Newly listed': 'أضيف حديثًا',
+    'The latest developments available through Aqar Factory — compare locations, prices and payment plans.': 'أحدث المشاريع المتاحة لدينا — قارن بين المواقع والأسعار وأنظمة السداد.',
+    'Immediate Delivery': 'تسليم فوري', 'Ready for Delivery': 'جاهز للتسليم',
     'View all projects': 'عرض جميع المشاريع',
 
     // ---------- home: units ----------
@@ -267,7 +268,7 @@
 
     // ---------- projects listing page ----------
     "Our developments": 'مشاريعنا',
-    "From skyline residences to grade-A offices and beachfront villas — explore the developments we've delivered and the ones taking shape now. Filter by category or city to find yours.": 'من الوحدات السكنية المطلة على الأفق إلى المكاتب الفاخرة والفلل الساحلية — استكشف المشاريع التي أنجزناها والأخرى قيد التنفيذ. صفِّ حسب الفئة أو المدينة لتجد مشروعك.',
+    'From skyline residences to grade-A offices and beachfront villas — explore the developments available through us, ready to move in or under construction. Filter by category or city to find yours.': 'من الوحدات السكنية المطلة على الأفق إلى المكاتب الفاخرة والفلل الساحلية — استكشف المشاريع المتاحة لدينا، الجاهزة منها وقيد التنفيذ. صفِّ حسب الفئة أو المدينة لتجد مشروعك.',
     'Search by name, city or location…': 'ابحث بالاسم أو المدينة أو الموقع…',
     'Search projects': 'ابحث في المشاريع',
     'Clear search': 'مسح البحث',
@@ -1260,6 +1261,8 @@
     }
 
     upsertLink('link[rel="canonical"]', { rel: 'canonical', href: origin + currentPath });
+    // a page that exists in one language only (not translated yet) announces no language pair
+    if (document.querySelector('meta[name="aqar:alternates"][content="none"]')) return;
     upsertLink('link[rel="alternate"][hreflang="en"]', { rel: 'alternate', hreflang: 'en', href: origin + enPath });
     upsertLink('link[rel="alternate"][hreflang="ar"]', { rel: 'alternate', hreflang: 'ar', href: origin + arPath });
     upsertLink('link[rel="alternate"][hreflang="x-default"]', { rel: 'alternate', hreflang: 'x-default', href: origin + enPath });

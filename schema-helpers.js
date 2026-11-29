@@ -135,6 +135,25 @@
     };
   }
 
+  // ---------- does the English page have English text? ----------
+  const arabicShare = (s) => {
+    const a = (String(s).match(/[\u0600-\u06ff]/g) || []).length;
+    const l = (String(s).match(/[A-Za-z]/g) || []).length;
+    return a + l ? a / (a + l) : 0;
+  };
+  // table: 'projects' | 'units' | 'blog_posts' (database rows). False when the English page would show
+  // an Arabic title, or Arabic body text: it is then kept out of Google until translated.
+  function hasEnglish(row, table) {
+    if (!row) return true;
+    const title = row.seo_title || row.name || row.title || '';
+    const blocks = table === 'projects' ? row.about_blocks : table === 'units' ? row.description_blocks : row.blocks;
+    let body = (Array.isArray(blocks) ? blocks : []).map(b => (b && b.text ? String(b.text) : '')).join(' ');
+    if (!body.trim()) body = table === 'projects' ? (row.about || []).join(' ') : table === 'units' ? row.description || '' : row.excerpt || '';
+    body = body.replace(/<[^>]*>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ').slice(0, 20000);
+    if (arabicShare(title) > 0.5) return false;
+    return !(body.trim().length >= 200 && arabicShare(body) > 0.6);
+  }
+
   // ---------- the city of a project / unit ----------
   // rows come from the database (city_id) or from store.js (cityId)
   const cityIdOf = (x) => (x && (x.city_id || x.cityId)) || null;
@@ -338,7 +357,7 @@
     return (projects || []).filter(p => p[idKey] ? p[idKey] === ent.id : (ent.name && p[nameKey] === ent.name));
   }
 
-  const api = { entitySlug, entityUrlSlug, entityProjects, landingIndexable, landingIndexable, LANDING_MIN_CHARS, LANDING_MIN_PROJECTS, SITE, ORG_ID, WEBSITE_ID, htmlToLines, extractFaq, normalizeFaqs, pageFaq, faqItemsHtml, faqNode, breadcrumbNode, pageCity, cityLink, relatedForPost, companyNode, websiteNode, parseHours, parseAddress };
+  const api = { entitySlug, entityUrlSlug, entityProjects, landingIndexable, landingIndexable, LANDING_MIN_CHARS, LANDING_MIN_PROJECTS, SITE, ORG_ID, WEBSITE_ID, htmlToLines, extractFaq, normalizeFaqs, pageFaq, faqItemsHtml, faqNode, breadcrumbNode, pageCity, cityLink, relatedForPost, hasEnglish, companyNode, websiteNode, parseHours, parseAddress };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SchemaHelpers = api;
 })(typeof window !== 'undefined' ? window : globalThis);

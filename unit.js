@@ -107,6 +107,17 @@ function showCity() {
   } catch (_) { /* no structured data yet */ }
 }
 
+// the brand of a home is its developer (its own, or its project's); the name the server wrote is kept
+function developerBrand() {
+  try {
+    const prev = JSON.parse(document.getElementById('ldJson').textContent);
+    const brand = (prev['@graph'] || []).map(n => n && n.brand).find(b => b && b['@type'] === 'Brand');
+    if (brand) return brand;
+  } catch (_) { /* no server block */ }
+  const name = unit.developer || (linkedProject && linkedProject.developer);
+  return name ? { '@type': 'Brand', name } : undefined;
+}
+
 function populate() {
   const customTitle = pick(unit, 'seoTitle', 'seoTitleAr');
   document.title = customTitle || `${pick(unit, 'name', 'nameAr') || unit.name} — Aqar Factory`;
@@ -146,7 +157,7 @@ function populate() {
     description: desc || undefined,
     image: unit.cover ? UL(unit.cover) : undefined,
     url: location.href,
-    brand: orgRef,
+    brand: developerBrand(),
     // only with a real price: an Offer without one is incomplete markup
     offers: unit.priceValue > 0 ? {
       '@type': 'Offer', url: location.href, priceCurrency: 'EGP',

@@ -69,11 +69,14 @@ function urlPair(SITE_URL, path, lastmod, priority) {
 // use a DIFFERENT slug (an admin-set slug_ar) than the English one, so
 // the en/ar hreflang pair must be built from two separate slugs instead of
 // sharing one path. `base` is the clean-path prefix, e.g. "/project"
-function urlPairSlugged(SITE_URL, base, enSlug, arSlug, lastmod, priority) {
+// english === false: the English page holds no English text yet (noindex), so only the Arabic
+// address is listed, without a language pair
+function urlPairSlugged(SITE_URL, base, enSlug, arSlug, lastmod, priority, english = true) {
   const enUrl = `${SITE_URL}${base}/${encodeURIComponent(stripSlashes(enSlug))}`;
   const arUrl = `${SITE_URL}/ar${base}/${encodeURIComponent(stripSlashes(arSlug) || stripSlashes(enSlug))}`;
   const lastmodTag = lastmod ? `\n    <lastmod>${lastmod}</lastmod>` : '';
-  const alt = () => `\n    <xhtml:link rel="alternate" hreflang="en" href="${esc(enUrl)}"/>\n    <xhtml:link rel="alternate" hreflang="ar" href="${esc(arUrl)}"/>\n    <xhtml:link rel="alternate" hreflang="x-default" href="${esc(enUrl)}"/>`;
+  const alt = () => (english ? `\n    <xhtml:link rel="alternate" hreflang="en" href="${esc(enUrl)}"/>\n    <xhtml:link rel="alternate" hreflang="ar" href="${esc(arUrl)}"/>\n    <xhtml:link rel="alternate" hreflang="x-default" href="${esc(enUrl)}"/>` : '');
+  if (!english) return [`  <url>\n    <loc>${esc(arUrl)}</loc>${lastmodTag}\n    <priority>${priority}</priority>\n  </url>`];
   return [
     `  <url>\n    <loc>${esc(enUrl)}</loc>${alt()}${lastmodTag}\n    <priority>${priority}</priority>\n  </url>`,
     `  <url>\n    <loc>${esc(arUrl)}</loc>${alt()}${lastmodTag}\n    <priority>${priority}</priority>\n  </url>`
@@ -106,9 +109,9 @@ module.exports = async function handler(req, res) {
   let projects, units, posts, cityRows, devRows;
   try {
     [projects, units, posts, cityRows, devRows] = await Promise.all([
-      fetchSlugs('projects', 'slug,slug_ar,updated_at,city,developer,city_id,developer_id'),
-      fetchSlugs('units', 'slug,slug_ar,updated_at'),
-      fetchSlugs('blog_posts', 'slug,updated_at'),
+      fetchSlugs('projects', 'slug,slug_ar,updated_at,city,developer,city_id,developer_id,name,seo_title,about,about_blocks'),
+      fetchSlugs('units', 'slug,slug_ar,updated_at,name,seo_title,description,description_blocks'),
+      fetchSlugs('blog_posts', 'slug,updated_at,title,seo_title,excerpt,blocks'),
       fetchSlugs('cities', '*', 'name'),
       fetchSlugs('developers', '*', 'name')
     ]);
@@ -150,14 +153,14 @@ module.exports = async function handler(req, res) {
 
   const urls = [
     ...staticPages.flatMap(p => urlPair(SITE_URL, p.path, p.lastmod, p.priority)),
-    ...projects.flatMap(p => urlPairSlugged(SITE_URL, '/project', p.slug, p.slug_ar, (p.updated_at || '').slice(0, 10) || null, '0.8')),
-    ...units.flatMap(u => urlPairSlugged(SITE_URL, '/unit', u.slug, u.slug_ar, (u.updated_at || '').slice(0, 10) || null, '0.75')),
+    ...projects.flatMap(p => urlPairSlugged(SITE_URL, '/project', p.slug, p.slug_ar, (p.updated_at || '').slice(0, 10) || null, '0.8', SchemaHelpers.hasEnglish(p, 'projects'))),
+    ...units.flatMap(u => urlPairSlugged(SITE_URL, '/unit', u.slug, u.slug_ar, (u.updated_at || '').slice(0, 10) || null, '0.75', SchemaHelpers.hasEnglish(u, 'units'))),
     // city / developer landing pages: only the language versions that are
     // complete (own text of 300+ characters and 3+ projects) are listed
     ...cityRows.flatMap(c => landingEntries(SITE_URL, 'city', c, projects, '0.7')),
     ...devRows.flatMap(d => landingEntries(SITE_URL, 'developer', d, projects, '0.6')),
     ...updates.flatMap(u => urlPair(SITE_URL, `/market_update/${encodeURIComponent(stripSlashes(u.slug))}`, (u.updated_at || '').slice(0, 10) || null, '0.7')),
-    ...posts.flatMap(p => urlPair(SITE_URL, `/blog/${encodeURIComponent(stripSlashes(p.slug))}`, (p.updated_at || '').slice(0, 10) || null, '0.7'))
+    ...posts.flatMap(p => urlPairSlugged(SITE_URL, '/blog', p.slug, p.slug, (p.updated_at || '').slice(0, 10) || null, '0.7', SchemaHelpers.hasEnglish(p, 'blog_posts')))
   ];
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls.join('\n')}\n</urlset>\n`;
