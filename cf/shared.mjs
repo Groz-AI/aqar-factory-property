@@ -36,8 +36,10 @@ export function filterRedirect(path, searchParams, filters) {
   const keys = [...searchParams.keys()].filter(k => !TRACKING.test(k));
   if (keys.length !== 1 || (keys[0] !== 'city' && keys[0] !== 'developer')) return null;
   const map = (filters && filters[keys[0]]) || {};
-  const key = filterKey(searchParams.get(keys[0]));
-  if (!Object.prototype.hasOwnProperty.call(map, key)) return null;
+  const value = searchParams.get(keys[0]) || '';
+  // the whole value first, then the part before a comma: "Ain Sokhna, Egypt" -> Ain Sokhna
+  const key = [value, value.split(',')[0]].map(filterKey).find(k => Object.prototype.hasOwnProperty.call(map, k));
+  if (key === undefined) return null;
   const tracking = new URLSearchParams([...searchParams].filter(([k]) => TRACKING.test(k))).toString();
   return `${path.startsWith('/ar/') ? '/ar' : ''}/${keys[0]}/${encodeURIComponent(map[key])}${tracking ? '?' + tracking : ''}`;
 }

@@ -255,7 +255,7 @@ function finishHtml(html, crawler = false) {
   const resolved = html
     // server-built addresses of Vercel's resizer -> the copy made above (or the original)
     .replace(/\/api\/img\?u=([^"'&\s)]+)(?:&amp;|&)w=(\d+)/g, (m, u, w) => shownImage(decodeURIComponent(u), Number(w)));
-  return withShareImage(finishImages(resolved, crawler))
+  return withShareImage(finishImages(withNewAddresses(resolved), crawler))
     .replace(/<script src="data\.js"><\/script>/, '<script src="/_img/manifest.js"></script>\n<script src="data.js"></script>')
     // lists inlined at build time are only for the first paint: store.js fetches the current ones
     .replace(/<script src="store\.js"><\/script>/, (m) => (html.includes('window.__PRELOAD=') ? '<script>window.__PRELOAD_STATIC=1;</script>\n' : '') + m);
@@ -321,7 +321,22 @@ function filterPages(SchemaHelpers, cities, developers, projects) {
       for (const value of [e.name, e.name_ar, slug]) { const k = filterKey(value); if (k && !maps[kind][k]) maps[kind][k] = slug; }
     }
   }
+  // "New Cairo" has no page of its own: its page is the 5th Settlement's
+  const fifth = maps.city['5th settlement'];
+  if (fifth) for (const k of ['new cairo', 'القاهرة الجديدة']) if (!maps.city[k]) maps.city[k] = fifth;
   return maps;
+}
+// links typed in the admin in the old filter form are written as the page's own address
+// (set up in main, once the cities and developers are known)
+let withNewAddresses = (html) => html;
+function addressRewriter(filterRedirect, filters) {
+  return (html) => html.replace(/(<a\b[^>]*?\shref=")([^"]*projects\.html\?[^"]*)(")/g, (all, before, href, after) => {
+    let url;
+    try { url = new URL(href.replace(/&amp;/g, '&'), SITE + '/'); } catch (_) { return all; }
+    if (url.hostname.replace(/^www\./, '') !== HOST.replace(/^www\./, '')) return all;
+    const to = filterRedirect(url.pathname, url.searchParams, filters);
+    return to ? before + (/^https?:/.test(href) ? SITE : '') + to.replace(/&/g, '&amp;') + url.hash + after : all;
+  });
 }
 
 /* ---------- main ---------- */
@@ -340,14 +355,19 @@ function filterPages(SchemaHelpers, cities, developers, projects) {
   if (!projects.length || !units.length) throw new Error('the database returned no projects / units — build stopped');
   log(`rows: ${projects.length} projects, ${units.length} units, ${posts.length} posts, ${cities.length} cities, ${developers.length} developers, ${updates.length} updates`);
 
+  const SchemaHelpers = require(path.join(ROOT, 'schema-helpers.js'));
+  const filters = filterPages(SchemaHelpers, cities, developers, allProjects);
+  const { filterRedirect } = await import(require('url').pathToFileURL(path.join(__dirname, 'shared.mjs')).href);
+  withNewAddresses = addressRewriter(filterRedirect, filters);
+
   await buildImages();
   await buildShareImage();
-  write('_img/manifest.js', `window.__IMG=${JSON.stringify(manifest)};\n`);
+  // the photo copies, and the old filter values -> pages (for content the scripts draw)
+  write('_img/manifest.js', `window.__IMG=${JSON.stringify(manifest)};\nwindow.__FILTERS=${JSON.stringify(filters)};\n`);
   await copyStatic();
 
   const api = (n) => require(path.join(ROOT, 'api', n + '.js'));
   const botRender = api('bot-render'), preload = api('preload'), landing = api('landing'), market = api('market-update');
-  const SchemaHelpers = require(path.join(ROOT, 'schema-helpers.js'));
   const redirects = {};
   const failures = [];
   let pages = 0;
@@ -462,7 +482,7 @@ function filterPages(SchemaHelpers, cities, developers, projects) {
 
   const notFound = (ar) => `<!DOCTYPE html><html lang="${ar ? 'ar' : 'en'}"${ar ? ' dir="rtl"' : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${ar ? 'الصفحة غير موجودة' : 'Page not found'}</title></head><body style="font-family:sans-serif;text-align:center;padding:60px 20px"><h1>${ar ? 'الصفحة غير موجودة' : 'Page not found'}</h1><p><a href="${ar ? '/ar' : '/'}">Aqar Factory</a></p></body></html>`;
   write('404.html', notFound(false));
-  fs.writeFileSync(path.join(ROOT, 'cf', 'generated.json'), JSON.stringify({ supabase: { url: SUPA, key: KEY }, redirects, permanent, filters: filterPages(SchemaHelpers, cities, developers, allProjects), notFound: { en: notFound(false), ar: notFound(true) } }));
+  fs.writeFileSync(path.join(ROOT, 'cf', 'generated.json'), JSON.stringify({ supabase: { url: SUPA, key: KEY }, redirects, permanent, filters, notFound: { en: notFound(false), ar: notFound(true) } }));
 
   write('_routes.json', JSON.stringify({ version: 1, include: ['/*'], exclude: ['/admin/*', '/_img/*', '/*.css', '/*.js', '/*.png', '/*.jpg', '/*.ico', '/*.svg', '/*.webp', '/*.xml', '/*.txt'] }));
   write('_headers', ['/*', '  Strict-Transport-Security: max-age=63072000', '', '/admin/*', '  X-Robots-Tag: noindex, nofollow', '', '/_img/*.webp', '  Cache-Control: public, max-age=31536000, immutable', ''].join('\n'));

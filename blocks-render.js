@@ -210,7 +210,35 @@
     return tmp.innerHTML;
   }
 
+  // links typed in the old filter form (projects.html?city=…) point at that city's / developer's own
+  // page. window.__FILTERS comes from the build; the same rule as filterRedirect in cf/shared.mjs
+  const filterKey = (v) => String(v || '').toLowerCase().replace(/[-_,\s]+/g, ' ').trim();
+  function newAddress(href) {
+    let url;
+    try { url = new URL(href, document.baseURI); } catch (_) { return null; }
+    if (url.host !== location.host && !/^(www\.)?aqar-factory\.com$/.test(url.host)) return null;
+    if (url.pathname !== '/projects.html' && url.pathname !== '/ar/projects.html') return null;
+    const keys = [...url.searchParams.keys()].filter(k => !/^(utm_[a-z_]+|gclid|fbclid|msclkid)$/i.test(k));
+    if (keys.length !== 1 || (keys[0] !== 'city' && keys[0] !== 'developer')) return null;
+    const map = window.__FILTERS[keys[0]] || {};
+    const value = url.searchParams.get(keys[0]) || '';
+    const key = [value, value.split(',')[0]].map(filterKey).find(k => Object.prototype.hasOwnProperty.call(map, k));
+    if (key === undefined) return null;
+    url.searchParams.delete(keys[0]);
+    return `${url.pathname.startsWith('/ar/') ? '/ar' : ''}/${keys[0]}/${encodeURIComponent(map[key])}${url.search}${url.hash}`;
+  }
+  function withNewAddresses(html) {
+    if (!window.__FILTERS || html.indexOf('projects.html?') < 0) return html;
+    const box = document.createElement('template');   // inert: nothing in it loads or runs
+    box.innerHTML = html;
+    box.content.querySelectorAll('a[href*="projects.html?"]').forEach(a => {
+      const to = newAddress(a.getAttribute('href'));
+      if (to) a.setAttribute('href', to);
+    });
+    return box.innerHTML;
+  }
+
   window.renderBlocks = function renderBlocks(blocks) {
-    return (Array.isArray(blocks) ? blocks : []).map(blockHTML).join('');
+    return withNewAddresses((Array.isArray(blocks) ? blocks : []).map(blockHTML).join(''));
   };
 })();
