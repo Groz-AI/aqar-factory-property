@@ -31,9 +31,9 @@
 // shared with project.js/unit.js/blog-post.js (loaded there as a plain
 // <script>) so crawler and browser JSON-LD are built by the same code
 const SchemaHelpers = require('../schema-helpers.js');
-const { localizeLinksAr, setLangSwitch, toArabicHtml, replaceContainerContents, applyHomeContent, loadDict } = require('./_i18n-server.js');
+const { localizeLinksAr, setLangSwitch, toArabicHtml, replaceContainerContents, applyHomeContent, loadDict, oneLanguage } = require('./_i18n-server.js');
 const Rich = require('./_rich.js');
-const { homeHero } = require('./preload.js');
+const { homeForCrawlers } = require('./preload.js');
 
 const SUPA_URL = 'https://api.aqar-factory.com';
 const SUPA_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzkzNDE0OTE4LCJleHAiOjE5NTEwOTQ5MTh9.mD68-Zl0D11mxbFhuckIpEouBs3DPjjesSQjJ1ouj84';
@@ -110,13 +110,6 @@ function withCurrency(price, isAr) {
   if (/^\d+$/.test(s)) return Number(s).toLocaleString('en-US') + unit;
   const m = s.match(/\d{1,3}(?:,\d{3})+|\d{5,}|\d+(?:\.\d+)?\s*(?:مليون|ملايين|ألف|الف|million)/i);
   return m ? s.slice(0, m.index + m[0].length) + unit + s.slice(m.index + m[0].length) : s;
-}
-// "English text | النص العربي" typed into one field: the part in the page's language (as store.js does)
-function oneLanguage(value, isAr) {
-  const parts = String(value == null ? '' : value).split(' | ').map(x => x.trim()).filter(Boolean);
-  const arabic = (x) => /[؀-ۿ]/.test(x);
-  if (parts.length !== 2 || arabic(parts[0]) === arabic(parts[1])) return value;
-  return parts.find(x => arabic(x) === isAr);
 }
 // "9 September 2026" / "9 سبتمبر 2026"
 function readableDate(value, isAr) {
@@ -614,7 +607,9 @@ async function handleStatic(req, res, params) {
         const [rows, dict] = await Promise.all([fetchListingRows(cfg.table, cfg.select, cfg.limit), isAr ? loadDict().catch(() => ({})) : {}]);
         // on /ar: a city without an Arabic name uses the site dictionary, and an English-only
         // line of description is left out
-        const items = rows.map(r => cfg.row(r, isAr)).filter(x => x.slug && x.name).map(x => !isAr ? x : ({
+        // (and a text typed with both languages shows the page's one)
+        const items = rows.map(r => cfg.row(r, isAr)).filter(x => x.slug && x.name)
+          .map(x => ({ slug: x.slug, name: oneLanguage(x.name, isAr), sub: oneLanguage(x.sub, isAr) })).map(x => !isAr ? x : ({
           slug: x.slug, name: dict[x.name] || x.name,
           sub: dict[x.sub] || (/[؀-ۿ]/.test(x.sub || '') ? x.sub : '')
         }));
@@ -632,7 +627,7 @@ async function handleStatic(req, res, params) {
     if (page === '/') {
       const content = await fetchHomeContent();
       html = applyHomeContent(html, content, isAr);
-      try { html = await homeHero(html, content); } catch (_) { /* keep the photo written in index.html */ }
+      try { html = await homeForCrawlers(html, content, isAr); } catch (_) { /* keep the plain lists and photo */ }
     }
 
     // self-canonical, stripped of any query string (city/cat filters on

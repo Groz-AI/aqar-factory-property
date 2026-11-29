@@ -93,6 +93,19 @@ async function toArabicHtml(html) {
     });
   });
 
+  // box hints and spoken labels: placeholder with data-i18n-placeholder, aria-label with data-i18n-aria
+  out = out.replace(/<[a-z0-9]+\s[^<>]*\sdata-i18n-(?:placeholder|aria)(?=[\s/>=])[^<>]*>/gi, (tag) => {
+    let next = tag;
+    for (const [flag, attr] of [['data-i18n-placeholder', 'placeholder'], ['data-i18n-aria', 'aria-label']]) {
+      if (!next.includes(flag)) continue;
+      next = next.replace(new RegExp(`(\\s${attr}=")([^"]*)(")`), (m, open, v, close) => {
+        const ar = AR[norm(unesc(v))] || AR[unesc(v)];
+        return ar ? open + esc(ar).replace(/"/g, '&quot;') + close : m;
+      });
+    }
+    return next;
+  });
+
   // the footer's tagline and copyright line (branding.js writes them in the browser)
   const footer = (re) => { out = out.replace(re, (m, open, text, close) => { const ar = AR[norm(unesc(text))]; return ar ? open + esc(ar) + close : m; }); };
   footer(/(<div class="footer-brand">[\s\S]*?<p>)([^<]*)(<\/p>)/);
@@ -163,4 +176,13 @@ function applyHomeContent(html, content, ar) {
   return out;
 }
 
-module.exports = { toArabicHtml, localizeLinksAr, setLangSwitch, replaceContainerContents, applyHomeContent, loadDict };
+// "English text | النص العربي" typed into one field (either order): the part in the page's language,
+// as store.js biText() does in the browser. Anything else comes back unchanged.
+function oneLanguage(value, isAr) {
+  const parts = String(value == null ? '' : value).split(' | ').map(x => x.trim()).filter(Boolean);
+  const arabic = (x) => /[؀-ۿ]/.test(x);
+  if (parts.length !== 2 || arabic(parts[0]) === arabic(parts[1])) return value;
+  return parts.find(x => arabic(x) === isAr);
+}
+
+module.exports = { toArabicHtml, localizeLinksAr, setLangSwitch, replaceContainerContents, applyHomeContent, loadDict, oneLanguage };

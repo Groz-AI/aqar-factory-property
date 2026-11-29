@@ -12,7 +12,7 @@
    own data exactly as before.
    ============================================================ */
 
-const { toArabicHtml, setLangSwitch, replaceContainerContents, applyHomeContent, loadDict } = require('./_i18n-server.js');
+const { toArabicHtml, setLangSwitch, replaceContainerContents, applyHomeContent, loadDict, oneLanguage } = require('./_i18n-server.js');
 const SchemaHelpers = require('../schema-helpers.js');
 
 const SUPA_URL = 'https://api.aqar-factory.com';
@@ -147,10 +147,12 @@ async function homeCards(html, data, ar) {
   const dict = ar ? await loadDict() : {};
   const tr = (s) => (ar && s && (dict[s] || dict[String(s).trim()])) || s || '';
   const pre = ar ? '/ar' : '';
-  const nameOf = (x) => (ar && x.name_ar) || x.name || '';
+  // a text typed with both languages ("English | العربية") shows the page's one, as the scripts do
+  const own = (s) => oneLanguage(s, ar);
+  const nameOf = (x) => own((ar && x.name_ar) || x.name || '');
   const detail = (kind, x) => `${pre}/${kind}/${encodeURIComponent(String((ar && x.slug_ar) || x.slug || '').replace(/^\/+|\/+$/g, ''))}`;
   const cardImg = (x, w) => `<div class="project-img"><img class="pg-slide active" src="${esc(shownImg((x.gallery && x.gallery[0]) || x.cover, w))}" alt="${esc(nameOf(x))}" width="900" height="600" loading="lazy"></div>`;
-  const card = (kind, x, tag, text, foot) => `<a class="project" href="${detail(kind, x)}">${cardImg(x, 900)}<div class="project-body"><span class="project-tag">${esc(tr(tag))}</span><h3>${esc(nameOf(x))}</h3><p>${esc(text)}</p><div class="project-foot"><span>${esc(foot)}</span></div></div></a>`;
+  const card = (kind, x, tag, text, foot) => `<a class="project" href="${detail(kind, x)}">${cardImg(x, 900)}<div class="project-body"><span class="project-tag">${esc(tr(tag))}</span><h3>${esc(nameOf(x))}</h3><p>${esc(own(text))}</p><div class="project-foot"><span>${esc(own(foot))}</span></div></div></a>`;
   const projects = data.projects || [];
   const cities = data.cities || [];
   html = heroPhoto(html, data.hero, cities);
@@ -166,15 +168,26 @@ async function homeCards(html, data, ar) {
       const w = size ? 900 : 700;
       const href = n ? `${pre}/city/${encodeURIComponent(SchemaHelpers.entityUrlSlug(c))}` : `${pre}/projects.html`;
       const label = ar ? (n === 1 ? 'مشروع واحد' : `${n} مشروع`) : (n === 1 ? '1 Project' : `${n} Projects`);
-      return `<a class="city-card${size}" href="${href}"><img class="city-card-img" src="${esc(shownImg(c.image, w))}" alt="${esc(nameOf(c))}" width="${w}" height="${Math.round(w * 0.72)}" loading="lazy"><div class="city-meta"><h3>${esc((ar && c.name_ar) || tr(c.name))}</h3><p>${esc(tr(c.country))}</p></div><span class="city-count">${esc(label)}</span></a>`;
+      return `<a class="city-card${size}" href="${href}"><img class="city-card-img" src="${esc(shownImg(c.image, w))}" alt="${esc(nameOf(c))}" width="${w}" height="${Math.round(w * 0.72)}" loading="lazy"><div class="city-meta"><h3>${esc(own((ar && c.name_ar) || tr(c.name)))}</h3><p>${esc(tr(c.country))}</p></div><span class="city-count">${esc(label)}</span></a>`;
     }).join(''));
   }
-  const whole = (rows) => rows.filter(x => x.name && x.slug && x.cover);
+  const whole = (rows) => rows.filter(x => x.name && x.slug && (x.cover || (x.gallery && x.gallery[0])));
+  const projectCard = (p) => card('project', p, p.category, (ar ? '' : p.tagline) || '', cityName(p));
+  const unitCard = (u) => card('unit', u, u.type, u.area || '', tr(u.location));
+  const units = data.units || [];
   if (whole(projects).length) {
-    out = replaceContainerContents(out, 'projectList', whole(projects.slice(0, 4)).map(p => card('project', p, p.category, (ar ? '' : p.tagline) || '', cityName(p))).join(''));
+    out = replaceContainerContents(out, 'projectList', whole(projects.slice(0, 4)).map(projectCard).join(''));
   }
-  if (whole(data.units || []).length) {
-    out = replaceContainerContents(out, 'unitList', whole((data.units || []).slice(0, 8)).map(u => card('unit', u, u.type, u.area || '', tr(u.location))).join(''));
+  if (whole(units).length) {
+    out = replaceContainerContents(out, 'unitList', whole(units.slice(0, 8)).map(unitCard).join(''));
+  }
+  // "Featured" and "Ready to move": the projects, then the units, switched on in the admin (as
+  // renderHomePicks in script.js). A section with nothing switched on stays hidden.
+  for (const [section, list, flag] of [['featured', 'featuredList', 'is_featured'], ['readynow', 'readyList', 'ready_to_move']]) {
+    const picks = whole(projects.filter(p => p[flag])).map(projectCard).concat(whole(units.filter(u => u[flag])).map(unitCard));
+    if (!picks.length) continue;
+    out = replaceContainerContents(out, list, picks.join(''))
+      .replace(new RegExp(`(<section\\b[^>]*\\bid="${section}"[^>]*?)\\s+hidden>`), '$1>');
   }
   return out;
 }
@@ -257,5 +270,8 @@ module.exports = async function handler(req, res) {
   res.end(out);
 };
 
-// the crawler version of the home page (api/bot-render.js) shows the same first hero photo
-module.exports.homeHero = async (html, content) => heroPhoto(html, content && content.hero, await fetchTable('cities', '/'));
+// the crawler version of the home page (api/bot-render.js) shows the same cards and first hero photo
+module.exports.homeForCrawlers = async (html, content, ar) => {
+  const [projects, units, cities] = await Promise.all(['projects', 'units', 'cities'].map(t => fetchTable(t, '/')));
+  return homeCards(html, { projects, units, cities, hero: content && content.hero }, ar);
+};

@@ -175,7 +175,7 @@ function unitCardHTML(u) {
       <span class="project-tag">${u.type ? t(u.type) : ''}</span>
       <h3>${pick(u, 'name', 'nameAr')}</h3>
       <p>${specs.join(' · ')}</p>
-      <div class="project-foot"><span>${window.biText(u.location || '')}</span><span>${window.formatPrice ? window.formatPrice(u.price) : (u.price || '')}</span></div>
+      <div class="project-foot"><span>${window.t ? t(window.biText(u.location || '')) : window.biText(u.location || '')}</span><span>${window.formatPrice ? window.formatPrice(u.price) : (u.price || '')}</span></div>
     </div>
   </a>`;
 }
@@ -253,6 +253,13 @@ function renderCities(cities, projectList) {
 /* ============================================================
    RECENT PROJECTS (first 4) — each card cross-fades its gallery
    ============================================================ */
+// a project card's short line; an English-only one is left out on the Arabic page, as in the
+// first copy the server sends (api/preload.js)
+function cardLine(text) {
+  const line = window.biText(text || '');
+  return isAr() && !/[؀-ۿ]/.test(line) ? '' : line;
+}
+
 function projectCardHTML(p) {
     const imgs = (p.gallery && p.gallery.length ? p.gallery : [p.cover]).filter(Boolean).slice(0, 5);
     const altName = escHTML(pick(p, 'name', 'nameAr'));
@@ -283,10 +290,10 @@ function projectCardHTML(p) {
       <div class="project-body">
         <span class="project-tag">${p.category ? t(p.category) : ''}</span>
         <h3>${pick(p, 'name', 'nameAr')}</h3>
-        <p>${window.biText(p.tagline || '')}</p>
+        <p>${cardLine(p.tagline)}</p>
         ${devLine}
         ${consultantsLine}
-        <div class="project-foot"><span>${window.cityText(p.city || p.location || '')}</span><span>${p.year || ''}</span></div>
+        <div class="project-foot"><span>${window.t ? t(window.cityText(p.city || p.location || '')) : window.cityText(p.city || p.location || '')}</span><span>${p.year || ''}</span></div>
       </div>
     </a>`;
 }

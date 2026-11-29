@@ -248,9 +248,9 @@ function finishImages(html, crawler) {
     const kind = /class="[^"]*hero-slide/.test(tag) || /\swidth="1600"/.test(tag) ? 'hero' : /class="[^"]*city-card-img/.test(tag) ? 'half' : 'card';
     if (R2_PHOTO.test(src)) src = shownImage(src, kind === 'hero' ? 1600 : 960);
     let next = tag.replace(found[0], () => ` src="${crawler ? full(src) : src}"`);
-    // crawler pages take srcset on the hero only: their other pictures have no styled size, so
-    // "sizes" would change how large they are drawn
-    const set = (!crawler || /class="[^"]*hero-slide/.test(tag)) && !/\ssrcset=/.test(tag) && srcsetOf(name);
+    // crawler pages take srcset only on pictures whose size the stylesheet sets (the home page's hero
+    // and cards): on any other picture there, "sizes" would change how large it is drawn
+    const set = (!crawler || /class="[^"]*(hero-slide|pg-slide|city-card-img)/.test(tag)) && !/\ssrcset=/.test(tag) && srcsetOf(name);
     if (set) next = next.replace('<img', () => `<img srcset="${crawler ? set.split(', ').map(full).join(', ') : set}" sizes="${SIZES[kind]}"`);
     return next;
   });
@@ -308,6 +308,7 @@ async function copyStatic() {
   const skip = new Set(['middleware.js']);
   const files = fs.readdirSync(ROOT).filter(f => fs.statSync(path.join(ROOT, f)).isFile() && asset.test(f) && !skip.has(f));
   for (const f of fs.readdirSync(path.join(ROOT, 'admin'))) files.push('admin/' + f);
+  for (const f of fs.readdirSync(path.join(ROOT, 'fonts'))) files.push('fonts/' + f);   // styles.css asks for /fonts/…
   const minified = new Set(['ai-widget', 'blocks-render', 'blog-post', 'blog', 'branding', 'card-contact', 'cities', 'data', 'developers', 'market-update',
     'newsletter', 'project', 'projects', 'script', 'smart-search', 'store', 'unit', 'units', 'whatsapp-widget'].map(n => n + '.js').concat(['styles.css', 'pages.css']));
   for (const f of files) {
@@ -499,8 +500,9 @@ function addressRewriter(filterRedirect, filters) {
   write('404.html', notFound(false));
   fs.writeFileSync(path.join(ROOT, 'cf', 'generated.json'), JSON.stringify({ supabase: { url: SUPA, key: KEY }, redirects, permanent, filters, notFound: { en: notFound(false), ar: notFound(true) } }));
 
-  write('_routes.json', JSON.stringify({ version: 1, include: ['/*'], exclude: ['/admin/*', '/_img/*', '/*.css', '/*.js', '/*.png', '/*.jpg', '/*.ico', '/*.svg', '/*.webp', '/*.xml', '/*.txt'] }));
-  write('_headers', ['/*', '  Strict-Transport-Security: max-age=63072000', '', '/admin/*', '  X-Robots-Tag: noindex, nofollow', '', '/_img/*.webp', '  Cache-Control: public, max-age=31536000, immutable', ''].join('\n'));
+  write('_routes.json', JSON.stringify({ version: 1, include: ['/*'], exclude: ['/admin/*', '/_img/*', '/fonts/*', '/*.css', '/*.js', '/*.png', '/*.jpg', '/*.ico', '/*.svg', '/*.webp', '/*.xml', '/*.txt'] }));
+  // (a font file that ever changes needs a new name: browsers keep these for a year)
+  write('_headers', ['/*', '  Strict-Transport-Security: max-age=63072000', '', '/admin/*', '  X-Robots-Tag: noindex, nofollow', '', '/_img/*.webp', '  Cache-Control: public, max-age=31536000, immutable', '', '/fonts/*.woff2', '  Cache-Control: public, max-age=31536000, immutable', ''].join('\n'));
 
   const count = (dir) => fs.readdirSync(dir, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? count(path.join(dir, e.name)) : 1), 0);
   const total = count(OUT);
