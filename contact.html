@@ -270,7 +270,7 @@
   });
 
   var ro=new IntersectionObserver(function(es){es.forEach(function(en){if(en.isIntersecting){en.target.classList.add('in');ro.unobserve(en.target);}});},{threshold:.16});
-  document.querySelectorAll('.reveal').forEach(function(el){ro.observe(el);});
+  document.querySelectorAll('.reveal').forEach(function(el){if(el.getBoundingClientRect().top>=innerHeight)el.classList.add('wait');ro.observe(el);});
 
   /* budget chips */
   var chips=document.getElementById('cfChips');

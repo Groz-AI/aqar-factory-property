@@ -31,7 +31,7 @@
 // shared with project.js/unit.js/blog-post.js (loaded there as a plain
 // <script>) so crawler and browser JSON-LD are built by the same code
 const SchemaHelpers = require('../schema-helpers.js');
-const { localizeLinksAr, setLangSwitch, toArabicHtml } = require('./_i18n-server.js');
+const { localizeLinksAr, setLangSwitch, toArabicHtml, replaceContainerContents, applyHomeContent, loadDict } = require('./_i18n-server.js');
 const Rich = require('./_rich.js');
 
 const SUPA_URL = 'https://api.aqar-factory.com';
@@ -245,6 +245,18 @@ async function fetchCompany() {
   }
 }
 
+// the home page texts edited in the admin (content blocks hero / stats / cta)
+async function fetchHomeContent() {
+  try {
+    const res = await fetch(`${SUPA_URL}/rest/v1/content_blocks?select=key,value&key=in.(hero,stats,cta)`,
+      { headers: { apikey: SUPA_ANON_KEY, Authorization: `Bearer ${SUPA_ANON_KEY}` } });
+    if (!res.ok) return {};
+    return Object.fromEntries((await res.json()).map(r => [r.key, r.value]));
+  } catch (_) {
+    return {};
+  }
+}
+
 // STATIC_HREFLANG_PAGES' raw HTML source hardcodes its <title>/<meta
 // description> in English, translated to Arabic only by i18n.js client-side
 // — which never runs for a bot reading this response. Confirmed live before
@@ -306,39 +318,6 @@ const STATIC_META = {
     descriptionAr: 'تواصل مع Aqar Factory. احجز معاينة، اسأل عن عقار، أو تحدث مع مستشار — يرد فريقنا خلال يوم عمل واحد.'
   }
 };
-
-// replaces everything INSIDE a <div id="X">...</div>, however deeply
-// nested its current content is (the homepage's containers hold real
-// nested markup — demo project cards, each with their own inner divs —
-// not the flat empty <div id="X"></div> the other listing pages have, so
-// a plain regex would grab the first nested </div> instead of the real
-// closing tag). Depth-counts forward from the opening tag to find the
-// TRUE matching close, then splices the replacement between them.
-function replaceContainerContents(html, containerId, innerHtml) {
-  const openMarker = `id="${containerId}"`;
-  const idIdx = html.indexOf(openMarker);
-  if (idIdx === -1) return html;
-  const tagEnd = html.indexOf('>', idIdx);
-  if (tagEnd === -1) return html;
-  let depth = 1;
-  let i = tagEnd + 1;
-  while (depth > 0 && i < html.length) {
-    const nextOpen = html.indexOf('<div', i);
-    const nextClose = html.indexOf('</div>', i);
-    if (nextClose === -1) return html; // malformed — leave untouched rather than corrupt it
-    if (nextOpen !== -1 && nextOpen < nextClose) {
-      depth++;
-      i = nextOpen + 4;
-    } else {
-      depth--;
-      i = nextClose + 6;
-      if (depth === 0) {
-        return html.slice(0, tagEnd + 1) + innerHtml + html.slice(nextClose);
-      }
-    }
-  }
-  return html;
-}
 
 // one entry per listing page: which table backs it, the id of the (empty,
 // client-filled) container div in the static HTML to inject real <a> links
@@ -585,8 +564,13 @@ async function handleStatic(req, res, params) {
 
     const [injectResults, company] = await Promise.all([
       Promise.all((LISTING_INJECT[page] || []).map(async cfg => {
-        const rows = await fetchListingRows(cfg.table, cfg.select, cfg.limit);
-        const items = rows.map(r => cfg.row(r, isAr)).filter(x => x.slug && x.name);
+        const [rows, dict] = await Promise.all([fetchListingRows(cfg.table, cfg.select, cfg.limit), isAr ? loadDict().catch(() => ({})) : {}]);
+        // on /ar: a city without an Arabic name uses the site dictionary, and an English-only
+        // line of description is left out
+        const items = rows.map(r => cfg.row(r, isAr)).filter(x => x.slug && x.name).map(x => !isAr ? x : ({
+          slug: x.slug, name: dict[x.name] || x.name,
+          sub: dict[x.sub] || (/[؀-ۿ]/.test(x.sub || '') ? x.sub : '')
+        }));
         const listHtml = `<ul>${items.map(x =>
           `<li><a href="${esc(cfg.href(x.slug, isAr))}">${esc(x.name)}</a>${x.sub ? ' — ' + esc(x.sub) : ''}</li>`
         ).join('')}</ul>`;
@@ -598,6 +582,8 @@ async function handleStatic(req, res, params) {
     for (const { containerId, listHtml } of injectResults) {
       html = replaceContainerContents(html, containerId, listHtml);
     }
+    // the home page's admin-edited texts, as visitors see them
+    if (page === '/') html = applyHomeContent(html, await fetchHomeContent(), isAr);
 
     // self-canonical, stripped of any query string (city/cat filters on
     // projects.html/units.html are 100% client-side — this bot-served

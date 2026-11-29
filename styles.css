@@ -441,7 +441,8 @@ em{font-style:normal}
 /* ============================================================
    HERO
    ============================================================ */
-.hero{position:relative;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;justify-content:center;padding-top:140px;padding-bottom:100px;overflow:hidden}
+/* a full screen, but never taller than 1000px: page previews (Google) use very tall screens */
+.hero{position:relative;min-height:min(100vh,1000px);min-height:min(100svh,1000px);display:flex;flex-direction:column;justify-content:center;padding-top:140px;padding-bottom:100px;overflow:hidden}
 .hero-sky{
   position:absolute;inset:0;z-index:-2;
   background:
@@ -873,7 +874,10 @@ em{font-style:normal}
 /* ============================================================
    REVEAL ANIMATION
    ============================================================ */
-.reveal{opacity:0;transform:translateY(30px);transition:opacity .8s var(--ease),transform .8s var(--ease)}
+/* content is visible without JavaScript: the scripts hide (".wait") only what is still below the
+   screen, to fade it in on scroll */
+.reveal{transition:opacity .8s var(--ease),transform .8s var(--ease)}
+.reveal.wait:not(.in){opacity:0;transform:translateY(30px)}
 .reveal.in{opacity:1;transform:none}
 
 /* ============================================================

@@ -12,7 +12,8 @@
    own data exactly as before.
    ============================================================ */
 
-const { toArabicHtml, setLangSwitch } = require('./_i18n-server.js');
+const { toArabicHtml, setLangSwitch, replaceContainerContents, applyHomeContent, loadDict } = require('./_i18n-server.js');
+const SchemaHelpers = require('../schema-helpers.js');
 
 const SUPA_URL = 'https://api.aqar-factory.com';
 const SUPA_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzkzNDE0OTE4LCJleHAiOjE5NTEwOTQ5MTh9.mD68-Zl0D11mxbFhuckIpEouBs3DPjjesSQjJ1ouj84';
@@ -121,19 +122,52 @@ async function fetchTable(t, page) {
   return slimRows(t, await r.json());
 }
 
-// the home hero title / subtitle are editable in the admin (content block "hero")
-async function arabicHero(html) {
-  const r = await fetch(`${SUPA_URL}/rest/v1/content_blocks?key=eq.hero&select=value`,
+// the home page texts edited in the admin (content blocks hero / stats / cta)
+async function homeContent() {
+  const r = await fetch(`${SUPA_URL}/rest/v1/content_blocks?select=key,value&key=in.(hero,stats,cta)`,
     { headers: { apikey: SUPA_ANON_KEY, Authorization: `Bearer ${SUPA_ANON_KEY}` } });
-  if (!r.ok) return html;
-  const rows = await r.json();
-  const v = rows && rows[0] && rows[0].value;
-  if (!v) return html;
-  const esc = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const a = v.titleA_ar || v.titleA, b = v.titleB_ar || v.titleB;
+  if (!r.ok) throw new Error('content ' + r.status);
+  return Object.fromEntries((await r.json()).map(x => [x.key, x.value]));
+}
+
+// The home page's first cards (cities, latest projects, units) as plain HTML, so the page reads
+// complete before - or without - the scripts. script.js draws its own cards over them.
+const esc = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const shownImg = (ref, w) => !ref ? '' : /^https:\/\/pub-[a-z0-9]+\.r2\.dev\//.test(ref) ? `/api/img?u=${encodeURIComponent(ref)}&w=${w}`
+  : /^https?:\/\//.test(ref) ? ref : `https://images.unsplash.com/photo-${ref}?auto=format&fit=crop&w=${w}&q=80`;
+
+async function homeCards(html, data, ar) {
+  const dict = ar ? await loadDict() : {};
+  const tr = (s) => (ar && s && (dict[s] || dict[String(s).trim()])) || s || '';
+  const pre = ar ? '/ar' : '';
+  const nameOf = (x) => (ar && x.name_ar) || x.name || '';
+  const detail = (kind, x) => `${pre}/${kind}/${encodeURIComponent(String((ar && x.slug_ar) || x.slug || '').replace(/^\/+|\/+$/g, ''))}`;
+  const cardImg = (x, w) => `<div class="project-img"><img class="pg-slide active" src="${esc(shownImg((x.gallery && x.gallery[0]) || x.cover, w))}" alt="${esc(nameOf(x))}" width="900" height="600" loading="lazy"></div>`;
+  const card = (kind, x, tag, text, foot) => `<a class="project" href="${detail(kind, x)}">${cardImg(x, 900)}<div class="project-body"><span class="project-tag">${esc(tr(tag))}</span><h3>${esc(nameOf(x))}</h3><p>${esc(text)}</p><div class="project-foot"><span>${esc(foot)}</span></div></div></a>`;
+  const projects = data.projects || [];
+  const cities = data.cities || [];
+  const cityById = new Map(cities.map(c => [c.id, c]));
+  const cityName = (x) => (ar && cityById.get(x.city_id) && cityById.get(x.city_id).name_ar) || tr(x.city);
   let out = html;
-  if (a || b) out = out.replace(/(<h1 class="hero-title[^"]*">)[\s\S]*?(<\/h1>)/, (m, o, c) => `${o}${esc(a || '')} <span>${esc(b || '')}</span>${c}`);
-  if (v.sub_ar) out = out.replace(/(<p class="hero-sub[^"]*">)[\s\S]*?(<\/p>)/, (m, o, c) => `${o}${esc(v.sub_ar)}${c}`);
+  if (cities.length) {
+    const count = {};
+    projects.forEach(p => { if (p.city_id) count[p.city_id] = (count[p.city_id] || 0) + 1; });
+    out = replaceContainerContents(out, 'cityGrid', cities.map(c => {
+      const n = count[c.id] || 0;
+      const size = c.size === 'big' ? ' big' : c.size === 'wide' ? ' wide' : '';
+      const w = size ? 900 : 700;
+      const href = n ? `${pre}/city/${encodeURIComponent(SchemaHelpers.entityUrlSlug(c))}` : `${pre}/projects.html`;
+      const label = ar ? (n === 1 ? 'مشروع واحد' : `${n} مشروع`) : (n === 1 ? '1 Project' : `${n} Projects`);
+      return `<a class="city-card${size}" href="${href}"><img class="city-card-img" src="${esc(shownImg(c.image, w))}" alt="${esc(nameOf(c))}" width="${w}" height="${Math.round(w * 0.72)}" loading="lazy"><div class="city-meta"><h3>${esc((ar && c.name_ar) || tr(c.name))}</h3><p>${esc(tr(c.country))}</p></div><span class="city-count">${esc(label)}</span></a>`;
+    }).join(''));
+  }
+  const whole = (rows) => rows.filter(x => x.name && x.slug && x.cover);
+  if (whole(projects).length) {
+    out = replaceContainerContents(out, 'projectList', whole(projects.slice(0, 4)).map(p => card('project', p, p.category, (ar ? '' : p.tagline) || '', cityName(p))).join(''));
+  }
+  if (whole(data.units || []).length) {
+    out = replaceContainerContents(out, 'unitList', whole((data.units || []).slice(0, 8)).map(u => card('unit', u, u.type, u.area || '', tr(u.location))).join(''));
+  }
   return out;
 }
 
@@ -159,8 +193,11 @@ module.exports = async function handler(req, res) {
   if (ar) {
     try {
       html = await toArabicHtml(html);
-      if (page === '/') html = await arabicHero(html);
     } catch (_) { /* keep the English source; i18n.js translates it in the browser */ }
+  }
+  // the hero, call-to-action and lead texts the admin wrote, in the page's language
+  if (page === '/') {
+    try { html = applyHomeContent(html, await homeContent(), ar); } catch (_) { /* script.js applies them */ }
   }
 
   // canonical + hreflang in the first HTML (i18n.js writes the same values
@@ -189,6 +226,9 @@ module.exports = async function handler(req, res) {
   }
   try {
     const rows = await Promise.all(tables.map(t => fetchTable(t, page)));
+    if (page === '/') {
+      try { html = await homeCards(html, Object.fromEntries(tables.map((t, i) => [t, rows[i]])), ar); out = html; } catch (_) { /* keep the static cards */ }
+    }
     const data = {}, partial = {};
     tables.forEach((t, i) => {
       if (!Array.isArray(rows[i]) || !rows[i].length) return;

@@ -155,6 +155,10 @@
     'Get Started': 'ابدأ الآن',
     'Get in touch': 'تواصل معنا',
 
+    // ---------- cities that have no Arabic name in the database ----------
+    'Sixth Settlement, New Cairo': 'التجمع السادس، القاهرة الجديدة', 'New Alamein, North Coast': 'العلمين الجديدة، الساحل الشمالي',
+    'North Coast': 'الساحل الشمالي', 'Cairo': 'القاهرة', 'Red Sea': 'البحر الأحمر', 'El Shorouk City': 'مدينة الشروق', 'رأس البر – Ras El Bar': 'رأس البر',
+
     // ---------- footer ----------
     "Real estate done right — handpicked homes, offices and luxury units.": 'العقارات كما ينبغي — منازل ومكاتب ووحدات فاخرة مختارة بعناية.',
     'Instagram': 'إنستغرام', 'X': 'إكس', 'LinkedIn': 'لينكدإن', 'Facebook': 'فيسبوك', 'TikTok': 'تيك توك',

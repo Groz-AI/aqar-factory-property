@@ -231,8 +231,9 @@ function renderCities(cities, projectList) {
     const n = counts[c.id] || 0;
     const label = n === 1 ? t('1 Project') : `${n.toLocaleString()} ${t('Projects')}`;
     // Arabic visitors see the city's Arabic name (set in the admin) and country
-    const nm = escHTML((isAr() && c.name_ar) ? c.name_ar : c.name);
-    return `<a class="city-card${size} reveal" href="${landingHref('city', c)}" aria-label="${t('View projects in')} ${nm}">
+    const nm = escHTML((isAr() && c.name_ar) ? c.name_ar : (window.t ? t(c.name) : c.name));
+    // a city without projects has no page of its own
+    return `<a class="city-card${size} reveal" href="${n ? landingHref('city', c) : 'projects.html'}" aria-label="${t('View projects in')} ${nm}">
       <img class="city-card-img" src="${IMG(c.image, w)}" alt="${nm}" width="${w}" height="${Math.round(w * 0.72)}" loading="lazy">
       <div class="city-meta"><h3>${nm}</h3><p>${c.country ? t(c.country) : ''}</p></div>
       <span class="city-count">${label}</span>
@@ -366,8 +367,7 @@ function renderDevelopers(devs) {
   const wrap = document.getElementById('logoWall');
   if (!wrap || !devs.length) return;
   // each logo opens that developer's projects (with its paragraph, if any)
-  const href = d => (typeof allProjects !== 'undefined' && allProjects.some(p => p.developerId === d.id || p.developer === d.name))
-    ? landingHref('developer', d) : `projects.html?developer=${encodeURIComponent(d.name)}`;
+  const href = d => landingHref('developer', d);
   const item = d => d.logo
     ? `<a class="logo" href="${href(d)}"><img src="${IMG(d.logo, 240)}" alt="${d.name}" loading="lazy"></a>`
     : `<a class="logo" href="${href(d)}">${d.name}</a>`;
@@ -537,9 +537,13 @@ function revealElements(els) {
   // Reveal anything already on screen immediately — covers cases where the
   // IntersectionObserver is throttled (e.g. the tab loaded in the background)
   // so above-the-fold content & images never sit invisible.
-  els.filter(inView).forEach(show);   // read every position first, then write: no layout is forced per element
+  // read every position first, then write: no layout is forced per element
+  const now = els.filter(inView);
+  const below = els.filter(el => !el.classList.contains('in') && el.getBoundingClientRect().top >= innerHeight);
+  now.forEach(show);
 
   if ('IntersectionObserver' in window) {
+    below.forEach(el => el.classList.add('wait'));
     if (!revealObserver) {
       revealObserver = new IntersectionObserver((entries) => {
         entries.forEach(en => { if (en.isIntersecting) { show(en.target); revealObserver.unobserve(en.target); } });

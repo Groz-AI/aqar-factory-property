@@ -55,7 +55,10 @@ function render() {
   blogGrid.innerHTML = list.map(cardHTML).join('');
   [...blogGrid.children].forEach((el, i) => {
     el.style.animationDelay = `${i * 60}ms`;
-    if (revealObserver) revealObserver.observe(el); else el.classList.add('in');
+    if (revealObserver) {
+      if (el.getBoundingClientRect().top >= innerHeight) el.classList.add('wait');
+      revealObserver.observe(el);
+    } else el.classList.add('in');
   });
   emptyState.hidden = list.length !== 0;
 }

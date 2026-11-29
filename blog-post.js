@@ -136,7 +136,10 @@ function populate() {
   if (related.length) {
     relatedWrap.innerHTML = related.map(cardHTML).join('');
     [...relatedWrap.children].forEach(el => {
-      if (revealObserver) revealObserver.observe(el); else el.classList.add('in');
+      if (revealObserver) {
+        if (el.getBoundingClientRect().top >= innerHeight) el.classList.add('wait');
+        revealObserver.observe(el);
+      } else el.classList.add('in');
     });
   } else if (relatedSection) {
     relatedSection.hidden = true;

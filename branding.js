@@ -86,12 +86,14 @@
     }
 
     // ---- footer tagline ----
-    if (c.tagline) document.querySelectorAll('.footer-brand > p').forEach(el => { el.textContent = c.tagline; });
+    // (the standard English wording has an Arabic translation; text the admin changes shows as written)
+    const tr = (s) => (window.t ? window.t(s) : s);
+    if (c.tagline) document.querySelectorAll('.footer-brand > p').forEach(el => { el.textContent = tr(c.tagline); });
 
     // ---- copyright (first line of footer-bottom) ----
     if (c.copyright) {
       const cp = document.querySelector('.footer-bottom p');
-      if (cp) cp.textContent = c.copyright;
+      if (cp) cp.textContent = tr(c.copyright);
     }
 
     // ---- social links (header/footer/contact — matched by aria-label) ----

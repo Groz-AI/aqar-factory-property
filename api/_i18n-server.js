@@ -93,7 +93,74 @@ async function toArabicHtml(html) {
     });
   });
 
+  // the footer's tagline and copyright line (branding.js writes them in the browser)
+  const footer = (re) => { out = out.replace(re, (m, open, text, close) => { const ar = AR[norm(unesc(text))]; return ar ? open + esc(ar) + close : m; }); };
+  footer(/(<div class="footer-brand">[\s\S]*?<p>)([^<]*)(<\/p>)/);
+  footer(/(<div class="container footer-bottom">\s*<p>)([^<]*)(<\/p>)/);
+
   return localizeLinksAr(out);
 }
 
-module.exports = { toArabicHtml, localizeLinksAr, setLangSwitch };
+// replaces everything INSIDE a <div id="X">...</div>, however deeply nested its current content is:
+// counts the opening and closing divs after it to find the true matching close
+function replaceContainerContents(html, containerId, innerHtml) {
+  const idIdx = html.indexOf(`id="${containerId}"`);
+  if (idIdx === -1) return html;
+  const tagEnd = html.indexOf('>', idIdx);
+  if (tagEnd === -1) return html;
+  let depth = 1;
+  let i = tagEnd + 1;
+  while (depth > 0 && i < html.length) {
+    const nextOpen = html.indexOf('<div', i);
+    const nextClose = html.indexOf('</div>', i);
+    if (nextClose === -1) return html; // malformed: leave untouched rather than corrupt it
+    if (nextOpen !== -1 && nextOpen < nextClose) {
+      depth++;
+      i = nextOpen + 4;
+    } else {
+      depth--;
+      i = nextClose + 6;
+      if (depth === 0) return html.slice(0, tagEnd + 1) + innerHtml + html.slice(nextClose);
+    }
+  }
+  return html;
+}
+
+// The home page texts edited in the admin (hero, the line under "your journey", the call to action),
+// written into the page the same way script.js applyContent() does it in the browser, so the first
+// HTML already reads like the page a visitor ends up seeing - in Arabic on /ar.
+function applyHomeContent(html, content, ar) {
+  const c = content || {};
+  const pick = (o, k) => (ar && o[k + '_ar']) ? o[k + '_ar'] : o[k];
+  const emLast = (s) => {
+    const w = String(s || '').trim().split(/\s+/);
+    if (w.length < 2) return `<em>${esc(s || '')}</em>`;
+    const last = w.pop();
+    return `${esc(w.join(' '))} <em>${esc(last)}</em>`;
+  };
+  let out = html;
+  const inner = (re, value) => { out = out.replace(re, (m, open, old, close) => open + value + close); };
+  const h = c.hero;
+  if (h) {
+    const eyebrow = pick(h, 'eyebrow'), a = pick(h, 'titleA'), b = pick(h, 'titleB'), sub = pick(h, 'sub');
+    if (eyebrow) inner(/(<p class="hero-eyebrow[^"]*">)([\s\S]*?)(<\/p>)/, esc(String(eyebrow).trim()));
+    if (a || b) inner(/(<h1 class="hero-title[^"]*">)([\s\S]*?)(<\/h1>)/, `${esc(a || '')} <span>${esc(b || '')}</span>`);
+    if (sub) inner(/(<p class="hero-sub[^"]*">)([\s\S]*?)(<\/p>)/, esc(sub));
+  }
+  const lead = c.stats && pick(c.stats, 'lead');
+  if (lead) inner(/(<p class="journey-lead[^"]*"[^>]*>)([\s\S]*?)(<\/p>)/, esc(lead));
+  const cta = c.cta;
+  if (cta) {
+    out = out.replace(/<div class="cta-text">[\s\S]*?<\/div>/, (block) => {
+      let t = block;
+      const a = pick(cta, 'titleA'), b = pick(cta, 'titleB'), text = pick(cta, 'text'), button = pick(cta, 'button');
+      if (a || b) t = t.replace(/<h2>[\s\S]*?<\/h2>/, () => `<h2>${esc(a || '')}<br/>${emLast(b)}</h2>`);
+      if (text) t = t.replace(/<p>[\s\S]*?<\/p>/, () => `<p>${esc(text)}</p>`);
+      if (button) t = t.replace(/(<a [^>]*class="btn[^"]*"[^>]*>)[\s\S]*?(<\/a>)/, (m, open, close) => open + esc(button) + close);
+      return t;
+    });
+  }
+  return out;
+}
+
+module.exports = { toArabicHtml, localizeLinksAr, setLangSwitch, replaceContainerContents, applyHomeContent, loadDict };
