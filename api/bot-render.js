@@ -32,6 +32,7 @@
 // <script>) so crawler and browser JSON-LD are built by the same code
 const SchemaHelpers = require('../schema-helpers.js');
 const { localizeLinksAr, setLangSwitch, toArabicHtml } = require('./_i18n-server.js');
+const Rich = require('./_rich.js');
 
 const SUPA_URL = 'https://api.aqar-factory.com';
 const SUPA_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzkzNDE0OTE4LCJleHAiOjE5NTEwOTQ5MTh9.mD68-Zl0D11mxbFhuckIpEouBs3DPjjesSQjJ1ouj84';
@@ -436,23 +437,17 @@ function siteNav(isAr) {
   ].map(([label, href]) => `<a href="${esc(href)}">${esc(label)}</a>`).join(' | ');
 }
 
-// the page's own rich content with its structure kept (headings stay
-// headings, each line its own paragraph) - always re-escaped as plain
-// text, never the stored HTML itself
+// the page's own rich content with its structure kept: headings, lists, tables,
+// links and bold stay what they are (see _rich.js - nothing else gets through)
 function blocksToSafeHtml(blocks, altText, word) {
-  let imgN = 0;
-  return (Array.isArray(blocks) ? blocks : []).map(b => {
-    if (!b) return '';
-    // a different description per image (name + running number), not one repeated alt
-    if (b.type === 'image' && b.image) return `<img src="${esc(img(b.image, 800))}" alt="${esc(altText + ' – ' + (word || 'image') + ' ' + (++imgN))}">`;
-    if (!b.text) return '';
-    const lines = SchemaHelpers.htmlToLines(b.text);
-    if (!lines.length) return '';
-    if (b.type === 'heading') return `<h2>${esc(lines.join(' '))}</h2>`;
-    if (b.type === 'paragraph') return lines.map(l => `<p>${esc(l)}</p>`).join('');
-    return '';
-  }).filter(Boolean).join('\n');
+  return Rich.blocksToHtml(blocks, { altText, word: word || 'image', imageUrl: (u) => img(u, 800) });
 }
+
+// the crawler version has no site stylesheet: just enough for a phone screen
+const BOT_CSS = 'body{margin:0 auto;max-width:860px;padding:16px;font:17px/1.7 -apple-system,"Segoe UI",Roboto,Tahoma,Arial,sans-serif;color:#17212b;background:#fff;overflow-wrap:break-word}' +
+  'img{max-width:100%;height:auto;display:block;margin:12px 0}h1{font-size:1.6rem;line-height:1.35}h2{font-size:1.3rem;line-height:1.4;margin:1.6em 0 .5em}h3{font-size:1.12rem}' +
+  'table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse}td,th{border:1px solid #d9dee3;padding:6px 10px;text-align:start;vertical-align:top}' +
+  'a{color:#b3123b}nav{font-size:.95rem;line-height:2}ul,ol{padding-inline-start:1.4em}';
 
 function pageHTML({ title, description, image, url, canonicalUrl, hreflangEn, hreflangAr, type, facts, bodyText, bodyBlocks, amenities, gallery, consultants, brochurePdf, related, projectUnits, faqPairs, parentProject, crumb, isAr, jsonLd }) {
   const factsList = facts.length
@@ -485,8 +480,10 @@ function pageHTML({ title, description, image, url, canonicalUrl, hreflangEn, hr
   return `<!DOCTYPE html>
 <html lang="${isAr ? 'ar' : 'en'}" dir="${isAr ? 'rtl' : 'ltr'}"><head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
+<style>${BOT_CSS}</style>
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/png" href="/icon-96.png" sizes="96x96">
 <link rel="icon" type="image/png" href="/icon-192.png" sizes="192x192">
