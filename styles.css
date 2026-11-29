@@ -45,6 +45,9 @@ body{
    ============================================================ */
 [dir="rtl"] body{font-family:"Cairo","Hanken Grotesk",system-ui,sans-serif}
 [dir="rtl"] *{font-family:"Cairo",sans-serif !important;font-style:normal !important}
+/* form controls keep Cairo's own line height while it is still loading, so the page does not move
+   when it arrives (no weight: any rule that sets a line height still wins) */
+:where([dir="rtl"]) :where(input,button,select,textarea){line-height:1.874}
 
 /* admin-entered content (hero copy, project/testimonial text, etc.) isn't
    force-translated, so it may still be plain English while the page is RTL —
