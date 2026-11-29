@@ -507,6 +507,10 @@ em{font-style:normal}
   margin:1.6rem auto 0;max-width:540px;color:#103247;font-weight:500;
   font-size:clamp(1rem,1.4vw,1.12rem);
 }
+/* On a phone the English sentence sits between two and three lines, and the count changes when the
+   brand font arrives, which used to push the search box. Three lines are kept for it, so nothing
+   below moves. (The Arabic page is drawn right the first time without this.) */
+@media (max-width:700px){html:not([dir="rtl"]) .hero-sub{min-height:4.8em}}
 
 /* AI sentiment badge — sits under the hero sub-copy */
 .hero-ai-badge{
