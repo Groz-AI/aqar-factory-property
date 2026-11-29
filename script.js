@@ -434,9 +434,13 @@ function applyContent(c) {
     const title = document.querySelector('.hero-title');
     const sub = document.querySelector('.hero-sub');
     const eyebrow = pick(h, 'eyebrow'), titleA = pick(h, 'titleA'), titleB = pick(h, 'titleB'), subText = pick(h, 'sub');
-    if (eye && eyebrow) eye.textContent = eyebrow;
-    if (title && (titleA || titleB)) title.innerHTML = `${titleA || ''} <span>${titleB || ''}</span>`;
-    if (sub && subText) sub.textContent = subText;
+    // the server usually wrote these words already: writing them again would make the browser
+    // count the title as painted only now (a later "largest paint")
+    const words = (x) => String(x || '').replace(/\s+/g, ' ').trim();
+    const differs = (el, text) => words(el.textContent) !== words(text);
+    if (eye && eyebrow && differs(eye, eyebrow)) eye.textContent = eyebrow;
+    if (title && (titleA || titleB) && differs(title, `${titleA || ''} ${titleB || ''}`)) title.innerHTML = `${titleA || ''} <span>${titleB || ''}</span>`;
+    if (sub && subText && differs(sub, subText)) sub.textContent = subText;
   }
   if (c.stats) {
     const lead = document.querySelector('.journey-lead');
@@ -470,7 +474,8 @@ function initHeroTyping() {
 
   span.innerHTML = '<span class="tw"></span><span class="caret"></span>';
   const tw = span.querySelector('.tw');
-  let pi = 0, ci = 0, deleting = false;
+  tw.textContent = first;   // the words already on the screen stay; the typing starts by erasing them
+  let pi = 0, ci = first.length, deleting = true;
 
   function tick() {
     const word = phrases[pi];
@@ -481,7 +486,7 @@ function initHeroTyping() {
     else if (deleting && ci === 0) { deleting = false; pi = (pi + 1) % phrases.length; delay = 380; }
     setTimeout(tick, delay);
   }
-  setTimeout(tick, 900);
+  setTimeout(tick, 2600);
 }
 
 /* ============================================================
