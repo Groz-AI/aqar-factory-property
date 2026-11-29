@@ -247,6 +247,8 @@ export default async function middleware(request) {
   // listing; genuinely-deleted slugs are deliberately absent and fall through
   // to the real 404 in api/bot-render.js.
   const RENAMED = {
+    // a link written inside an article to an Arabic address the project never had
+    'project/كمبوند-سوديك-ايست-هليوبوليس-الجديدة': '/project/sodic-east',
     // wrong kind: these slugs belong to a project, not a unit
     // (target is the project's CURRENT slug, not the first-redirect one it
     // used to point at — see the 2-hop-chain note further down)

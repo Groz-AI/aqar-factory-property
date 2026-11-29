@@ -10,7 +10,7 @@
    (see _routes.json written by the build).
    ============================================================ */
 import gen from '../cf/generated.json';
-import { isBot, normalizePath, pageKey, oldQueryRedirect } from '../cf/shared.mjs';
+import { isBot, normalizePath, pageKey, oldQueryRedirect, filterRedirect } from '../cf/shared.mjs';
 
 const redirect = (url, to, status = 301) => Response.redirect(new URL(to, url.origin).toString(), status);
 
@@ -76,7 +76,7 @@ async function route(context) {
   if (url.hostname === 'aqar-factory.com') return Response.redirect('https://www.aqar-factory.com' + url.pathname + url.search, 301);
 
   if (path === '/ar/admin' || path.startsWith('/ar/admin/')) return redirect(url, path === '/ar/admin' ? '/admin/login.html' : path.slice(3) + url.search, 308);
-  const old = oldQueryRedirect(path, url.searchParams);
+  const old = oldQueryRedirect(path, url.searchParams) || filterRedirect(path, url.searchParams, gen.filters);
   if (old) return redirect(url, old);
   const moved = Object.prototype.hasOwnProperty.call(gen.redirects, path) ? gen.redirects[path] : null;
   if (moved) return redirect(url, moved + (moved.includes('?') ? '' : url.search), gen.permanent.includes(path) ? 308 : 301);

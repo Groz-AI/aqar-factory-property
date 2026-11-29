@@ -125,6 +125,19 @@ async function fetchById(table, id, select) {
   }
 }
 
+// a published list (the site build reads each list once and reuses it)
+async function fetchList(table, query) {
+  try {
+    const res = await fetch(`${SUPA_URL}/rest/v1/${table}?${query}&published=eq.true`,
+      { headers: { apikey: SUPA_ANON_KEY, Authorization: `Bearer ${SUPA_ANON_KEY}` } });
+    return res.ok ? await res.json() : [];
+  } catch (_) {
+    return [];
+  }
+}
+const allCities = () => fetchList('cities', 'select=*&order=sort_order.asc');
+const allProjectLinks = () => fetchList('projects', 'select=id,slug,slug_ar,name,name_ar,developer,developer_id,city,city_id,cover,is_featured&order=sort_order.asc');
+
 // admin.js records a project/unit/post's PREVIOUS slug here every time one
 // is renamed (see its recordSlugRename()) — this is how an already-indexed
 // URL keeps resolving after the admin edits it, without needing a manual
@@ -428,7 +441,9 @@ const BOT_CSS = 'body{margin:0 auto;max-width:860px;padding:16px;font:17px/1.7 -
   'table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse}td,th{border:1px solid #d9dee3;padding:6px 10px;text-align:start;vertical-align:top}' +
   'a{color:#b3123b}nav{font-size:.95rem;line-height:2}ul,ol{padding-inline-start:1.4em}';
 
-function pageHTML({ title, description, image, url, canonicalUrl, hreflangEn, hreflangAr, type, facts, bodyText, bodyBlocks, amenities, gallery, consultants, brochurePdf, related, projectUnits, faqPairs, parentProject, crumb, isAr, jsonLd }) {
+function pageHTML({ title, description, image, url, canonicalUrl, hreflangEn, hreflangAr, type, facts, bodyText, bodyBlocks, amenities, gallery, consultants, brochurePdf, related, projectUnits, faqPairs, parentProject, crumb, relatedArticles, relatedProjects, isAr, jsonLd }) {
+  const linkList = (heading, list) => ((list && list.length) ? `<h2>${heading}</h2><ul>${list.map(r => `<li><a href="${esc(r.url)}">${esc(r.name)}</a></li>`).join('')}</ul>` : '');
+  const articleLinks = linkList(isAr ? 'مقالات ذات صلة' : 'Related articles', relatedArticles) + linkList(isAr ? 'مشاريع ذات صلة' : 'Related projects', relatedProjects);
   const factsList = facts.length
     ? `<h2>Key facts</h2><ul>${facts.map(([k, v]) => `<li><b>${esc(k)}:</b> ${v && v.href ? `<a href="${esc(v.href)}">${esc(v.text)}</a>` : esc(v)}</li>`).join('')}</ul>` : '';
   const amenitiesList = (amenities && amenities.length)
@@ -498,6 +513,7 @@ ${faqHtml}
 ${galleryHtml}
 ${projectUnitsHtml}
 ${relatedHtml}
+${articleLinks}
 </main>
 <footer><nav>${siteNav(isAr)}</nav></footer>
 </body></html>`;
@@ -749,7 +765,8 @@ async function handleDetail(req, res, params) {
   };
 
   let title, description, image, facts = [], bodyText = '';
-  let amenities = [], gallery = [], consultants = [], brochurePdf = '', related = [], projectUnits = [], parentProject = null;
+  let amenities = [], gallery = [], consultants = [], brochurePdf = '', related = [], projectUnits = [], parentProject = null, parentRow = null;
+  let relatedArticles = [], relatedProjects = [], city = null;
   if (table === 'blog_posts') {
     title = pick('seo_title', 'seo_title_ar') || pick('title', 'title_ar');
     description = pick('seo_description', 'seo_description_ar') || pick('excerpt', 'excerpt_ar');
@@ -759,6 +776,15 @@ async function handleDetail(req, res, params) {
     const tags = pick('tags', 'tags_ar') || row.tags;
     if (tags && tags.length) facts.push([isAr ? 'الوسوم' : 'Tags', tags.join(', ')]);
     bodyText = richMode ? description + ' ' + blocksToText(pick('blocks', 'blocks_ar')) : description;
+    // the article leads on: more articles and the projects it is about
+    if (richMode) {
+      const [posts, projects, cities, developers] = await Promise.all([
+        fetchList('blog_posts', 'select=*'), allProjectLinks(), allCities(), fetchList('developers', 'select=id,name,name_ar')
+      ]);
+      const found = SchemaHelpers.relatedForPost(row, posts, projects, cities, developers);
+      relatedArticles = found.posts.map(p => ({ name: (isAr && p.title_ar) || p.title, url: linkUrl(p.slug, null, 'blog_posts'), cover: p.cover }));
+      relatedProjects = found.projects.map(p => ({ name: (isAr && p.name_ar) || p.name, url: linkUrl(p.slug, p.slug_ar, 'projects'), cover: p.cover }));
+    }
   } else if (table === 'projects') {
     const name = pick('name', 'name_ar') || row.name;
     const customTitle = pick('seo_title', 'seo_title_ar');
@@ -825,8 +851,9 @@ async function handleDetail(req, res, params) {
     if (richMode) {
       gallery = (row.gallery || []).map(g => img(g, 800));
       if (row.project_id) {
-        const proj = await fetchById('projects', row.project_id, 'slug,slug_ar,name,name_ar,developer,developer_id');
+        const proj = await fetchById('projects', row.project_id, 'slug,slug_ar,name,name_ar,developer,developer_id,city,city_id');
         if (proj) {
+          parentRow = proj;
           parentProject = { name: (isAr && proj.name_ar) || proj.name, url: linkUrl(proj.slug, proj.slug_ar, 'projects') };
           if (!devId && !devName) { devId = proj.developer_id; devName = proj.developer; }
         }
@@ -835,6 +862,18 @@ async function handleDetail(req, res, params) {
       related = relUnits.map(r => ({ name: (isAr && r.name_ar) || r.name, url: linkUrl(r.slug, r.slug_ar, 'units') }));
     }
     if (devName) facts.unshift([isAr ? 'المطوّر' : 'Developer', richMode ? await developerFact(devId, devName, isAr) : devName]);
+  }
+  // the city: a link to its page, in the facts and in the breadcrumb
+  if (table !== 'blog_posts' && richMode) {
+    const [cities, projects] = await Promise.all([allCities(), allProjectLinks()]);
+    const dict = isAr ? await loadDict().catch(() => ({})) : {};
+    city = SchemaHelpers.cityLink(SchemaHelpers.pageCity(row, parentRow, cities, projects), isAr, (s) => dict[s]);
+    if (city) {
+      const label = isAr ? 'المدينة' : 'City';
+      const fact = [label, { text: city.name, href: 'https://www.aqar-factory.com' + city.href }];
+      const at = facts.findIndex(([k]) => k === label);
+      if (at >= 0) facts[at] = fact; else facts.push(fact);
+    }
   }
   description = String(description || '').trim();
   bodyText = String(bodyText || '').trim();
@@ -934,7 +973,7 @@ async function handleDetail(req, res, params) {
   // same content blocks so the markup always matches what's on the page
   const crumbKind = table === 'blog_posts' ? 'blog' : table === 'units' ? 'unit' : 'project';
   const crumbName = table === 'blog_posts' ? (pick('title', 'title_ar') || title) : (pick('name', 'name_ar') || row.name || title);
-  const crumbNode = SchemaHelpers.breadcrumbNode(crumbKind, isAr, crumbName, canonicalUrl);
+  const crumbNode = SchemaHelpers.breadcrumbNode(crumbKind, isAr, crumbName, canonicalUrl, city);
   jsonLd['@graph'].push(crumbNode);
   const bodyBlocks = !richMode ? null
     : table === 'blog_posts' ? pickBlocks('blocks', 'blocks_ar')
@@ -971,6 +1010,20 @@ async function handleDetail(req, res, params) {
         .replace(/<title[^>]*>[^<]*<\/title>/, `<title>${esc(title)}</title>`)
         .replace(/<meta name="description" content="[^"]*"[^>]*>/, `<meta name="description" content="${esc(description)}">`)
         .replace('</head>', head);
+      // the breadcrumb leads to the city (project.js / unit.js keep it that way)
+      if (city) {
+        page = page.replace(/(<div class="breadcrumb"[^>]*><a href="\/" data-i18n>[^<]*<\/a><span>\/<\/span>)<a href="(?:projects|units)\.html" data-i18n>[^<]*<\/a>/,
+          (m, home) => `${home}<a id="crumbCity" href="${esc(city.href)}">${esc(city.name)}</a>`);
+      }
+      // an article's related articles and projects, as links in the first HTML
+      if (table === 'blog_posts') {
+        const cards = (list) => list.map(r => `<a class="blog-card" href="${esc(r.url.replace('https://www.aqar-factory.com', ''))}"><div class="blog-card-img"${r.cover ? ` style="background-image:url('${esc(img(r.cover, 800))}')"` : ''}></div><div class="blog-card-body"><h3>${esc(r.name)}</h3></div></a>`).join('');
+        if (relatedArticles.length) page = page.replace('<div class="blog-grid" id="relatedPosts"></div>', () => `<div class="blog-grid" id="relatedPosts">${cards(relatedArticles)}</div>`);
+        if (relatedProjects.length) {
+          page = page.replace('<section class="related" id="relatedProjectsSection" hidden>', '<section class="related" id="relatedProjectsSection">')
+            .replace('<div class="blog-grid" id="relatedProjects"></div>', () => `<div class="blog-grid" id="relatedProjects">${cards(relatedProjects)}</div>`);
+        }
+      }
       if (isAr) page = localizeLinksAr(page.replace('<html lang="en">', '<html lang="ar" dir="rtl">'));
       // the language switch leads to this same page in the other language
       page = setLangSwitch(page, isAr, hreflangEn, hreflangAr);
@@ -1021,7 +1074,7 @@ async function handleDetail(req, res, params) {
 
   const html = pageHTML({
     title, description, image, facts, bodyText, bodyBlocks, amenities, gallery, consultants, brochurePdf, related, projectUnits,
-    faqPairs: manualFaqs, parentProject, crumb: crumbNode.itemListElement,
+    faqPairs: manualFaqs, parentProject, crumb: crumbNode.itemListElement, relatedArticles, relatedProjects,
     url: canonicalUrl, canonicalUrl, hreflangEn, hreflangAr, isAr, jsonLd,
     type: table === 'blog_posts' ? 'article' : 'website'
   });

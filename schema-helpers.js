@@ -119,17 +119,103 @@
   };
   const LIST_PATH = { project: '/projects.html', unit: '/units.html', blog: '/blog.html' };
 
-  function breadcrumbNode(kind, isAr, name, pageUrl) {
+  // a project / unit with a city page: Home / City / Name; otherwise Home / list / Name
+  function breadcrumbNode(kind, isAr, name, pageUrl, city) {
     const L = CRUMB_LABELS[isAr ? 'ar' : 'en'];
+    const middle = city && kind !== 'blog' ? { name: city.name, item: SITE + city.href }
+      : { name: L[kind], item: SITE + (isAr ? '/ar' : '') + LIST_PATH[kind] };
     return {
       '@type': 'BreadcrumbList',
       '@id': pageUrl + '#breadcrumb',
       itemListElement: [
         { '@type': 'ListItem', position: 1, name: L.home, item: SITE + (isAr ? '/ar' : '/') },
-        { '@type': 'ListItem', position: 2, name: L[kind], item: SITE + (isAr ? '/ar' : '') + LIST_PATH[kind] },
+        { '@type': 'ListItem', position: 2, name: middle.name, item: middle.item },
         { '@type': 'ListItem', position: 3, name, item: pageUrl }
       ]
     };
+  }
+
+  // ---------- the city of a project / unit ----------
+  // rows come from the database (city_id) or from store.js (cityId)
+  const cityIdOf = (x) => (x && (x.city_id || x.cityId)) || null;
+  // the city a project / unit belongs to: linked by id, else by the city's name; a unit without its
+  // own takes its project's. Only a city that has a page (at least one project) is returned.
+  function pageCity(item, parent, cities, projects) {
+    for (const x of [item, parent]) {
+      if (!x) continue;
+      const id = cityIdOf(x);
+      const city = (cities || []).find(c => (id ? c.id === id : !!x.city && c.name === x.city));
+      if (city && (!projects || !projects.length || projects.some(p => (cityIdOf(p) ? cityIdOf(p) === city.id : p.city === city.name)))) return city;
+    }
+    return null;
+  }
+  // { name, href } of that city's page in the page's language
+  function cityLink(city, isAr, translate) {
+    if (!city) return null;
+    const name = (isAr && (city.name_ar || (translate && translate(city.name)))) || city.name;
+    return { name, href: `${isAr ? '/ar' : ''}/city/${encodeURIComponent(entityUrlSlug(city))}` };
+  }
+
+  // ---------- related articles and projects of an article ----------
+  // lower case, Arabic spelling variants folded, words separated by single spaces
+  const fold = (s) => ' ' + String(s || '').toLowerCase().replace(/<[^>]*>/g, ' ').replace(/&[a-z#0-9]+;/g, ' ')
+    .replace(/[\u064b-\u065f\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+    .replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').trim() + ' ';
+  const named = (text, ...names) => names.some(n => { const f = fold(n); return f.trim().length >= 4 && text.includes(f); });
+  const blockStrings = (blocks) => (Array.isArray(blocks) ? blocks : []).flatMap(b => !b ? [] : [
+    b.text, b.url, b.left && b.left.text, b.right && b.right.text, ...(Array.isArray(b.cells) ? b.cells.flat().map(c => c && c.text) : [])
+  ]).filter(Boolean);
+  const headline = (p) => [p.title, p.titleAr, p.title_ar, ...(p.tags || []), ...(p.tagsAr || p.tags_ar || [])].filter(Boolean);
+
+  // projects: linked in the text first, then named in it, then of a developer / city it talks about.
+  // articles: shared projects, developers, cities, tags and title words, newest first among equals.
+  function relatedForPost(post, posts, projects, cities, developers) {
+    const strings = [...headline(post), post.excerpt, post.excerptAr, post.excerpt_ar, ...blockStrings(post.blocks), ...blockStrings(post.blocksAr || post.blocks_ar)].filter(Boolean);
+    const raw = strings.join(' ');
+    const text = fold(raw);
+    const linked = new Set();
+    for (const m of raw.matchAll(/\/(?:project|unit)\/([^"'?#<\s)]+)/g)) {
+      try { linked.add(decodeURIComponent(m[1])); } catch (_) { linked.add(m[1]); }
+    }
+    const devs = (developers || []).filter(d => named(text, d.name, d.name_ar));
+    const places = (cities || []).filter(c => named(text, c.name, c.name_ar));
+    const devIds = new Set(devs.map(d => d.id));
+    const cityIds = new Set(places.map(c => c.id));
+
+    const scored = (projects || []).map((p, i) => {
+      let score = 0;
+      if ([p.slug, p.slug_ar, p.slugAr, p.id].some(s => s && linked.has(s))) score += 100;
+      if (named(text, p.name, p.nameAr, p.name_ar)) score += 50;
+      if (devIds.has(p.developer_id || p.developerId)) score += 10;
+      if (cityIds.has(cityIdOf(p))) score += 5;
+      return { p, score, i, featured: p.is_featured || p.isFeatured ? 1 : 0 };
+    });
+    // the places and developers of the projects it names: the rest of the list is filled from those
+    const named_ = scored.filter(x => x.score >= 50);
+    const nearCities = new Set(named_.map(x => cityIdOf(x.p)).filter(Boolean));
+    const nearDevs = new Set(named_.map(x => x.p.developer_id || x.p.developerId).filter(Boolean));
+    scored.forEach((x) => {
+      if (x.score >= 50) return;
+      if (nearCities.has(cityIdOf(x.p))) x.score += 8;
+      if (nearDevs.has(x.p.developer_id || x.p.developerId)) x.score += 6;
+    });
+    scored.sort((a, b) => b.score - a.score || b.featured - a.featured || a.i - b.i);
+    const strong = scored.filter(x => x.score >= 50).slice(0, 6);
+    const relatedProjects = strong.concat(scored.filter(x => x.score < 50)).slice(0, Math.max(3, strong.length)).map(x => x.p);
+
+    const myTags = new Set(headline(post).slice(post.titleAr || post.title_ar ? 2 : 1).map(fold));
+    const myWords = new Set(fold([post.title, post.titleAr || post.title_ar].join(' ')).split(' ').filter(w => w.length >= 4));
+    const relatedPosts = (posts || []).filter(o => o !== post && (o.slug || o.id) !== (post.slug || post.id)).map(o => {
+      const head = fold(headline(o).join(' ') + ' ' + (o.excerpt || '') + ' ' + (o.excerptAr || o.excerpt_ar || ''));
+      let score = 0;
+      (o.tags || []).concat(o.tagsAr || o.tags_ar || []).forEach(t => { if (myTags.has(fold(t))) score += 6; });
+      devs.forEach(d => { if (named(head, d.name, d.name_ar)) score += 6; });
+      places.forEach(c => { if (named(head, c.name, c.name_ar)) score += 4; });
+      new Set(head.split(' ')).forEach(w => { if (myWords.has(w)) score += 1; });
+      return { o, score, date: String(o.publishedAt || o.published_at || o.created_at || '') };
+    }).sort((a, b) => b.score - a.score || b.date.localeCompare(a.date)).slice(0, 4).map(x => x.o);
+
+    return { posts: relatedPosts, projects: relatedProjects };
   }
 
   const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -252,7 +338,7 @@
     return (projects || []).filter(p => p[idKey] ? p[idKey] === ent.id : (ent.name && p[nameKey] === ent.name));
   }
 
-  const api = { entitySlug, entityUrlSlug, entityProjects, landingIndexable, landingIndexable, LANDING_MIN_CHARS, LANDING_MIN_PROJECTS, SITE, ORG_ID, WEBSITE_ID, htmlToLines, extractFaq, normalizeFaqs, pageFaq, faqItemsHtml, faqNode, breadcrumbNode, companyNode, websiteNode, parseHours, parseAddress };
+  const api = { entitySlug, entityUrlSlug, entityProjects, landingIndexable, landingIndexable, LANDING_MIN_CHARS, LANDING_MIN_PROJECTS, SITE, ORG_ID, WEBSITE_ID, htmlToLines, extractFaq, normalizeFaqs, pageFaq, faqItemsHtml, faqNode, breadcrumbNode, pageCity, cityLink, relatedForPost, companyNode, websiteNode, parseHours, parseAddress };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SchemaHelpers = api;
 })(typeof window !== 'undefined' ? window : globalThis);

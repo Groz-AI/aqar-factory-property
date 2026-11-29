@@ -160,7 +160,7 @@ function populate() {
   const SH = window.SchemaHelpers;
   if (SH) {
     const pageUrl = SH.SITE + location.pathname;
-    graph.push(SH.breadcrumbNode('project', isAr(), pick(project, 'name', 'nameAr') || project.name, pageUrl));
+    graph.push(SH.breadcrumbNode('project', isAr(), pick(project, 'name', 'nameAr') || project.name, pageUrl, projectCity()));
     const faq = SH.faqNode(SH.pageFaq(isAr() ? project.faqsAr : project.faqs, pick(project, 'aboutBlocks', 'aboutBlocksAr')), pageUrl);
     if (faq) graph.push(faq);
   }
@@ -215,12 +215,13 @@ function populate() {
     ['Units', st.units],
     ['Floors', st.floors],
     ['Unit size', st.area],
-    ['City', project.city],
+    ['City', projectCity() ? `<a class="dev-link" href="${projectCity().href}">${esc(projectCity().name)}</a>` : project.city],
     ['Location', project.location],
   ];
   document.getElementById('factList').innerHTML = facts
     .filter(([, v]) => v)
     .map(([k, v]) => `<div><dt>${t(k)}</dt><dd>${v}</dd></div>`).join('');
+  showCityCrumb(projectCity());
   document.getElementById('devName').textContent = project.developer || '';
   if (window.linkDeveloper) window.linkDeveloper(document.getElementById('devName'), project.developerId, project.developer, '');
   const devAv = document.getElementById('devAv');
@@ -523,6 +524,19 @@ function showNotFound() {
 }
 
 let COMPANY = {};
+let CITIES = [];
+// the link to this project's city page, in the page's language
+const projectCity = () => {
+  const SH = window.SchemaHelpers;
+  return SH && SH.pageCity ? SH.cityLink(SH.pageCity(project, null, CITIES), isAr(), (s) => (window.t ? window.t(s) : s)) : null;
+};
+function showCityCrumb(city) {
+  if (!city) return;
+  const link = document.querySelector('.breadcrumb a:nth-of-type(2)');
+  if (!link) return;
+  link.id = 'crumbCity'; link.href = city.href; link.textContent = city.name;
+  link.removeAttribute('data-i18n');
+}
 
 /* ---- boot ----
    fetch just the one project by slug first (fast, indexed) so the page can
@@ -533,11 +547,13 @@ let COMPANY = {};
    background afterward. */
 (async function () {
   try {
-    const [proj, company] = await Promise.all([
+    const [proj, company, cities] = await Promise.all([
       window.store.getProjectBySlug ? window.store.getProjectBySlug(id) : null,
-      window.store.getCompany ? window.store.getCompany() : {}
+      window.store.getCompany ? window.store.getCompany() : {},
+      window.store.getCities ? window.store.getCities().catch(() => []) : []
     ]);
     project = proj;
+    CITIES = cities || [];
     COMPANY = company || {};
   } catch (e) { project = null; }
 

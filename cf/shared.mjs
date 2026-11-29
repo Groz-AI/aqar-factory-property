@@ -24,6 +24,24 @@ export async function pageKey(path) {
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
+// how a filter value is compared: lower case; dashes, underscores and commas count as spaces
+// (the same rule as filterKey in cf/build.js)
+export const filterKey = (v) => String(v || '').toLowerCase().replace(/[-_,\s]+/g, ' ').trim();
+const TRACKING = /^(utm_[a-z_]+|gclid|fbclid|msclkid)$/i;
+
+// the old filter addresses of a known city / developer -> its own page:
+// /projects.html?city=New%20Capital -> /city/new-capital. Other filters, or several at once, stay.
+export function filterRedirect(path, searchParams, filters) {
+  if (path !== '/projects.html' && path !== '/ar/projects.html') return null;
+  const keys = [...searchParams.keys()].filter(k => !TRACKING.test(k));
+  if (keys.length !== 1 || (keys[0] !== 'city' && keys[0] !== 'developer')) return null;
+  const map = (filters && filters[keys[0]]) || {};
+  const key = filterKey(searchParams.get(keys[0]));
+  if (!Object.prototype.hasOwnProperty.call(map, key)) return null;
+  const tracking = new URLSearchParams([...searchParams].filter(([k]) => TRACKING.test(k))).toString();
+  return `${path.startsWith('/ar/') ? '/ar' : ''}/${keys[0]}/${encodeURIComponent(map[key])}${tracking ? '?' + tracking : ''}`;
+}
+
 // the old query-string addresses: /project.html?id=x -> /project/x (empty id -> the list page)
 export function oldQueryRedirect(path, searchParams) {
   const ar = path === '/ar' || path.startsWith('/ar/');

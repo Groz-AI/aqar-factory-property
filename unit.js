@@ -79,6 +79,34 @@ let ALL_PROJECTS = [];
 let unit = null;
 let linkedProject = null;
 
+let CITIES = [];
+// the link to this unit's city page (its own city, else its project's)
+const unitCity = () => {
+  const SH = window.SchemaHelpers;
+  return SH && SH.pageCity ? SH.cityLink(SH.pageCity(unit, linkedProject, CITIES, ALL_PROJECTS), isAr(), (s) => (window.t ? window.t(s) : s)) : null;
+};
+// breadcrumb, fact list and structured data of the city; called again once the project is known
+function showCity() {
+  const city = unitCity();
+  if (!city) return;
+  const link = document.querySelector('.breadcrumb a:nth-of-type(2)');
+  if (link) { link.id = 'crumbCity'; link.href = city.href; link.textContent = city.name; link.removeAttribute('data-i18n'); }
+  const list = document.getElementById('factList');
+  if (list) {
+    let row = document.getElementById('factCity');
+    if (!row) { row = document.createElement('div'); row.id = 'factCity'; list.appendChild(row); }
+    row.innerHTML = `<dt>${t('City')}</dt><dd><a class="dev-link" href="${city.href}">${esc(city.name)}</a></dd>`;
+  }
+  try {
+    const node = document.getElementById('ldJson');
+    const data = JSON.parse(node.textContent);
+    const SH = window.SchemaHelpers;
+    data['@graph'] = data['@graph'].map(n => (n['@type'] === 'BreadcrumbList'
+      ? SH.breadcrumbNode('unit', isAr(), pick(unit, 'name', 'nameAr') || unit.name, SH.SITE + location.pathname, city) : n));
+    node.textContent = JSON.stringify(data);
+  } catch (_) { /* no structured data yet */ }
+}
+
 function populate() {
   const customTitle = pick(unit, 'seoTitle', 'seoTitleAr');
   document.title = customTitle || `${pick(unit, 'name', 'nameAr') || unit.name} — Aqar Factory`;
@@ -203,6 +231,7 @@ function populate() {
   galleryEl.innerHTML = (unit.gallery || []).map((g, i) =>
     `<figure data-idx="${i}"><img src="${U(g, 800)}"${window.imgSet(g, window.SIZES.card)} alt="${esc(pick(unit, 'name', 'nameAr') || unit.name)} photo ${i + 1}" width="800" height="600" loading="lazy" /></figure>`).join('');
 
+  showCity();
   cycleGalleries('#detailHero', '.detail-hero', 7000);
   window.scrollTo(0, 0);
 }
@@ -224,6 +253,7 @@ function populateRelatedSections() {
   } else {
     banner.hidden = true;
   }
+  showCity();
 
   renderRelated();
   renderDeveloperPicks();
@@ -361,11 +391,13 @@ let COMPANY = {};
    background afterward. */
 (async function () {
   try {
-    const [u, company] = await Promise.all([
+    const [u, company, cities] = await Promise.all([
       window.store.getUnitBySlug ? window.store.getUnitBySlug(id) : null,
-      window.store.getCompany ? window.store.getCompany() : {}
+      window.store.getCompany ? window.store.getCompany() : {},
+      window.store.getCities ? window.store.getCities().catch(() => []) : []
     ]);
     unit = u;
+    CITIES = cities || [];
     COMPANY = company || {};
   } catch (e) { unit = null; }
 

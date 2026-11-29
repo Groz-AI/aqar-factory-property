@@ -282,6 +282,23 @@ async function copyStatic() {
   log(`static files: ${files.length}`);
 }
 
+// the same comparison rule as filterKey in cf/shared.mjs
+const filterKey = (v) => String(v || '').toLowerCase().replace(/[-_,\s]+/g, ' ').trim();
+// old filter addresses (/projects.html?city=New%20Capital) -> the city / developer page that exists
+// for the value, matched by name, Arabic name or address, ignoring case and dashes
+function filterPages(SchemaHelpers, cities, developers, projects) {
+  const maps = { city: {}, developer: {} };
+  for (const [kind, list] of [['city', cities], ['developer', developers]]) {
+    for (const e of list) {
+      // a city without projects has no page
+      if (kind === 'city' && !SchemaHelpers.entityProjects(kind, e, projects).length) continue;
+      const slug = SchemaHelpers.entityUrlSlug(e);
+      for (const value of [e.name, e.name_ar, slug]) { const k = filterKey(value); if (k && !maps[kind][k]) maps[kind][k] = slug; }
+    }
+  }
+  return maps;
+}
+
 /* ---------- main ---------- */
 (async () => {
   fs.rmSync(OUT, { recursive: true, force: true });
@@ -292,6 +309,7 @@ async function copyStatic() {
     rows('blog_posts', 'select=slug&published=eq.true'), rows('cities', 'select=*&published=eq.true'), rows('developers', 'select=*&published=eq.true')
   ]);
   const updates = await optional(rows('market_updates', 'select=slug&published=eq.true'));
+  const allProjects = await rows('projects', 'select=city,city_id,developer,developer_id&published=eq.true');
   const renames = await optional(rows('slug_redirects', 'select=table_name,old_slug,row_id'));
   // never publish an empty site because the database could not be read
   if (!projects.length || !units.length) throw new Error('the database returned no projects / units — build stopped');
@@ -418,7 +436,7 @@ async function copyStatic() {
 
   const notFound = (ar) => `<!DOCTYPE html><html lang="${ar ? 'ar' : 'en'}"${ar ? ' dir="rtl"' : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${ar ? 'الصفحة غير موجودة' : 'Page not found'}</title></head><body style="font-family:sans-serif;text-align:center;padding:60px 20px"><h1>${ar ? 'الصفحة غير موجودة' : 'Page not found'}</h1><p><a href="${ar ? '/ar' : '/'}">Aqar Factory</a></p></body></html>`;
   write('404.html', notFound(false));
-  fs.writeFileSync(path.join(ROOT, 'cf', 'generated.json'), JSON.stringify({ supabase: { url: SUPA, key: KEY }, redirects, permanent, notFound: { en: notFound(false), ar: notFound(true) } }));
+  fs.writeFileSync(path.join(ROOT, 'cf', 'generated.json'), JSON.stringify({ supabase: { url: SUPA, key: KEY }, redirects, permanent, filters: filterPages(SchemaHelpers, cities, developers, allProjects), notFound: { en: notFound(false), ar: notFound(true) } }));
 
   write('_routes.json', JSON.stringify({ version: 1, include: ['/*'], exclude: ['/admin/*', '/_img/*', '/*.css', '/*.js', '/*.png', '/*.jpg', '/*.ico', '/*.svg', '/*.webp', '/*.xml', '/*.txt'] }));
   write('_headers', ['/*', '  Strict-Transport-Security: max-age=63072000', '', '/admin/*', '  X-Robots-Tag: noindex, nofollow', '', '/_img/*.webp', '  Cache-Control: public, max-age=31536000, immutable', ''].join('\n'));

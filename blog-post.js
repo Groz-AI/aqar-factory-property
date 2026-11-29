@@ -67,6 +67,51 @@ function cardHTML(p) {
   </a>`;
 }
 
+// a card for a project an article is about
+function projectCard(p) {
+  const name = pick(p, 'name', 'nameAr') || '';
+  return `
+  <a class="blog-card reveal" href="${window.buildUrl('project', p)}">
+    <div class="blog-card-img" style="background-image:url('${U(p.cover, window.screenWidth(640, 960))}')"></div>
+    <div class="blog-card-body">
+      <h3>${name}</h3>
+      <p class="blog-card-excerpt">${window.cityText ? window.cityText(p.city || '') : (p.city || '')}</p>
+      <div class="blog-card-foot"><span class="blog-card-date">${p.developer || ''}</span><span class="arrow">${arrowSVG}</span></div>
+    </div>
+  </a>`;
+}
+function fill(wrap, html) {
+  wrap.innerHTML = html;
+  [...wrap.children].forEach(el => {
+    if (revealObserver) {
+      if (el.getBoundingClientRect().top >= innerHeight) el.classList.add('wait');
+      revealObserver.observe(el);
+    } else el.classList.add('in');
+  });
+}
+// related articles and projects, chosen the same way as in the server-sent page
+async function showRelated() {
+  const SH = window.SchemaHelpers, S = window.store;
+  const wrap = document.getElementById('relatedPosts');
+  const projectsWrap = document.getElementById('relatedProjects');
+  const section = document.getElementById('relatedProjectsSection');
+  let projects = [], cities = [], developers = [];
+  try {
+    [projects, cities, developers] = await Promise.all([S.getProjects(), S.getCities(), S.getDevelopers()]);
+  } catch (_) { /* articles only */ }
+  if (window.registerCities) window.registerCities(cities);
+  const found = SH && SH.relatedForPost ? SH.relatedForPost(post, ALL, projects, cities, developers)
+    : { posts: ALL.filter(p => p.id !== post.id).slice(0, 3), projects: [] };
+  if (wrap) {
+    if (found.posts.length) fill(wrap, found.posts.map(cardHTML).join(''));
+    else if (wrap.closest('.related')) wrap.closest('.related').hidden = true;
+  }
+  if (projectsWrap && section && found.projects.length) {
+    section.hidden = false;
+    fill(projectsWrap, found.projects.map(projectCard).join(''));
+  }
+}
+
 function populate() {
   const title = pick(post, 'title', 'titleAr') || '';
   const excerpt = pick(post, 'excerpt', 'excerptAr') || '';
@@ -130,20 +175,7 @@ function populate() {
 
   document.getElementById('articleBody').innerHTML = window.renderBlocks(pick(post, 'blocks', 'blocksAr'));
 
-  const related = ALL.filter(p => p.id !== post.id).slice(0, 3);
-  const relatedWrap = document.getElementById('relatedPosts');
-  const relatedSection = relatedWrap ? relatedWrap.closest('.related') : null;
-  if (related.length) {
-    relatedWrap.innerHTML = related.map(cardHTML).join('');
-    [...relatedWrap.children].forEach(el => {
-      if (revealObserver) {
-        if (el.getBoundingClientRect().top >= innerHeight) el.classList.add('wait');
-        revealObserver.observe(el);
-      } else el.classList.add('in');
-    });
-  } else if (relatedSection) {
-    relatedSection.hidden = true;
-  }
+  showRelated();
   // signals to the headless-render prerender step (api/prerender.js) that
   // the async Supabase fetch + DOM population above has actually finished
   document.body.setAttribute('data-prerendered-ready', '1');
