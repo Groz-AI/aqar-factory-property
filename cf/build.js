@@ -113,6 +113,8 @@ const normalize = (p) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
 
 /* ---------- photos: resized copies made once, here ---------- */
 const manifest = {};
+// the large photos' 960-wide copy: its own number, so earlier (heavier) copies are not reused
+const HERO_PHONE = 961;
 function wantedSizes(table, key) {
   // the company logo is drawn small in every header; developer logos are drawn larger
   if (/logo/i.test(key)) return table === 'content_blocks' ? [160, 320] : [320];
@@ -141,7 +143,15 @@ async function buildImages() {
   }
   // the brand logo sits in the page headers
   for (const m of fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(R2_RE) || []) { if (!found.has(m)) found.set(m, new Set([320])); }
-  const list = [...found.entries()].filter(([u]) => /\.(jpe?g|jfif|png|webp|avif)$/i.test(u)).slice(0, setting);
+  // the home page's large photos (the cities' pictures and the admin's hero pictures) are drawn
+  // behind a tint, so their phone-sized copy is compressed harder
+  const large = new Map();
+  for (const r of await optional(rows('cities', 'select=*&published=eq.true'))) collectImages('cities', r.image || '', 'image', large);
+  for (const r of await optional(rows('content_blocks', 'select=*'))) if (r.key === 'hero') collectImages('content_blocks', (r.value && r.value.images) || [], 'images', large);
+  for (const u of large.keys()) { const s = found.get(u); if (s && s.delete(960)) s.add(HERO_PHONE); }
+  const list = [...found.entries()].filter(([u]) => /\.(jpe?g|jfif|png|webp|avif)$/i.test(u))
+    .sort((a, b) => Number(large.has(b[0])) - Number(large.has(a[0])))   // those first, in case time runs out
+    .slice(0, setting);
   log(`photos: ${found.size} found, making copies of ${list.length}`);
   if (!list.length) return;
   const sharp = require('sharp');
@@ -198,7 +208,7 @@ async function buildImages() {
       for (const s of wanted) {
         if (!fs.existsSync(copy(s))) {
           if (overdue) continue;
-          const out = await sharp(input, { failOn: 'none' }).rotate().resize({ width: s, withoutEnlargement: true }).webp({ quality: 78, alphaQuality: 90 }).toBuffer();
+          const out = await sharp(input, { failOn: 'none' }).rotate().resize({ width: s, withoutEnlargement: true }).webp({ quality: s === HERO_PHONE ? 58 : 78, alphaQuality: 90 }).toBuffer();
           fs.writeFileSync(copy(s), out);
         }
         write(`_img/${name}-${s}.webp`, fs.readFileSync(copy(s)));
