@@ -136,6 +136,13 @@ const esc = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</
 const shownImg = (ref, w) => !ref ? '' : /^https:\/\/pub-[a-z0-9]+\.r2\.dev\//.test(ref) ? `/api/img?u=${encodeURIComponent(ref)}&w=${w}`
   : /^https?:\/\//.test(ref) ? ref : `https://images.unsplash.com/photo-${ref}?auto=format&fit=crop&w=${w}&q=80`;
 
+// the first hero photo is in the page itself (script.js keeps it and adds the others):
+// the admin's hero pictures, or else the cities' pictures - the same order the script uses
+function heroPhoto(html, hero, cities) {
+  const chosen = (hero && Array.isArray(hero.images) ? hero.images.filter(Boolean) : [])[0] || ((cities || []).find(c => c.image) || {}).image;
+  return chosen ? html.replace(/<img class="hero-slide active"[^>]*>/, () => `<img class="hero-slide active" src="${esc(shownImg(chosen, 1600))}" alt="" width="1600" height="900" fetchpriority="high">`) : html;
+}
+
 async function homeCards(html, data, ar) {
   const dict = ar ? await loadDict() : {};
   const tr = (s) => (ar && s && (dict[s] || dict[String(s).trim()])) || s || '';
@@ -146,10 +153,7 @@ async function homeCards(html, data, ar) {
   const card = (kind, x, tag, text, foot) => `<a class="project" href="${detail(kind, x)}">${cardImg(x, 900)}<div class="project-body"><span class="project-tag">${esc(tr(tag))}</span><h3>${esc(nameOf(x))}</h3><p>${esc(text)}</p><div class="project-foot"><span>${esc(foot)}</span></div></div></a>`;
   const projects = data.projects || [];
   const cities = data.cities || [];
-  // the first hero photo is in the page itself (script.js keeps it and adds the others):
-  // the admin's hero pictures, or else the cities' pictures - the same order the script uses
-  const chosen = (data.hero && Array.isArray(data.hero.images) ? data.hero.images.filter(Boolean) : [])[0] || (cities.find(c => c.image) || {}).image;
-  if (chosen) html = html.replace(/<img class="hero-slide active"[^>]*>/, () => `<img class="hero-slide active" src="${esc(shownImg(chosen, 1600))}" alt="" width="1600" height="900" fetchpriority="high">`);
+  html = heroPhoto(html, data.hero, cities);
   const cityById = new Map(cities.map(c => [c.id, c]));
   const cityName = (x) => (ar && cityById.get(x.city_id) && cityById.get(x.city_id).name_ar) || tr(x.city);
   let out = html;
@@ -252,3 +256,6 @@ module.exports = async function handler(req, res) {
   res.statusCode = 200;
   res.end(out);
 };
+
+// the crawler version of the home page (api/bot-render.js) shows the same first hero photo
+module.exports.homeHero = async (html, content) => heroPhoto(html, content && content.hero, await fetchTable('cities', '/'));

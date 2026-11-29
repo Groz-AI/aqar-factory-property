@@ -236,15 +236,17 @@ function finishImages(html, crawler) {
     const kind = /class="[^"]*hero-slide/.test(tag) || /\swidth="1600"/.test(tag) ? 'hero' : /class="[^"]*city-card-img/.test(tag) ? 'half' : 'card';
     if (R2_PHOTO.test(src)) src = shownImage(src, kind === 'hero' ? 1600 : 960);
     let next = tag.replace(found[0], () => ` src="${crawler ? full(src) : src}"`);
-    const set = !crawler && !/\ssrcset=/.test(tag) && srcsetOf(name);
-    if (set) next = next.replace('<img', () => `<img srcset="${set}" sizes="${SIZES[kind]}"`);
+    // crawler pages take srcset on the hero only: their other pictures have no styled size, so
+    // "sizes" would change how large they are drawn
+    const set = (!crawler || /class="[^"]*hero-slide/.test(tag)) && !/\ssrcset=/.test(tag) && srcsetOf(name);
+    if (set) next = next.replace('<img', () => `<img srcset="${crawler ? set.split(', ').map(full).join(', ') : set}" sizes="${SIZES[kind]}"`);
     return next;
   });
   out = out.replace(/url\((['"]?|&#39;)(https:\/\/pub-[a-z0-9]+\.r2\.dev\/[^'")&]+)(\1)\)/g, (m, q, u) => `url(${q}${shownImage(u, 960)}${q})`);
   out = out.replace(/(<script type="application\/ld\+json"[^>]*>)([\s\S]*?)(<\/script>)/g,
     (m, open, body, close) => open + body.replace(/https:\/\/pub-[a-z0-9]+\.r2\.dev\/[^"\\\s]+/g, (u) => full(shownImage(u, 1600))) + close);
   // the first hero photo starts loading with the page itself, before any script
-  const hero = !crawler && out.match(/<img\b[^>]*class="hero-slide active"[^>]*>/);
+  const hero = out.match(/<img\b[^>]*class="hero-slide active"[^>]*>/);
   if (hero) {
     const src = (hero[0].match(/\ssrc="([^"]*)"/) || [])[1];
     const set = (hero[0].match(/\ssrcset="([^"]*)"/) || [])[1];

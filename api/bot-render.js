@@ -33,6 +33,7 @@
 const SchemaHelpers = require('../schema-helpers.js');
 const { localizeLinksAr, setLangSwitch, toArabicHtml, replaceContainerContents, applyHomeContent, loadDict } = require('./_i18n-server.js');
 const Rich = require('./_rich.js');
+const { homeHero } = require('./preload.js');
 
 const SUPA_URL = 'https://api.aqar-factory.com';
 const SUPA_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzkzNDE0OTE4LCJleHAiOjE5NTEwOTQ5MTh9.mD68-Zl0D11mxbFhuckIpEouBs3DPjjesSQjJ1ouj84';
@@ -628,7 +629,11 @@ async function handleStatic(req, res, params) {
       html = replaceContainerContents(html, containerId, listHtml);
     }
     // the home page's admin-edited texts, as visitors see them
-    if (page === '/') html = applyHomeContent(html, await fetchHomeContent(), isAr);
+    if (page === '/') {
+      const content = await fetchHomeContent();
+      html = applyHomeContent(html, content, isAr);
+      try { html = await homeHero(html, content); } catch (_) { /* keep the photo written in index.html */ }
+    }
 
     // self-canonical, stripped of any query string (city/cat filters on
     // projects.html/units.html are 100% client-side — this bot-served

@@ -367,7 +367,9 @@ function initHeroGallery(cities, content) {
   let first = box.querySelector('img.hero-slide');
   if (!first) { first = document.createElement('img'); first.className = 'hero-slide active'; first.alt = ''; first.fetchPriority = 'high'; }
   // the cities may come in another order than the server saw: start with the photo already shown
-  const at = imgs.findIndex(g => IMG(g, 1600) === first.getAttribute('src'));
+  // (the crawler version writes the full address, the scripts the short one)
+  const short = (u) => String(u || '').replace(/^https:\/\/www\.aqar-factory\.com/, '');
+  const at = imgs.findIndex(g => short(IMG(g, 1600)) === short(first.getAttribute('src')));
   if (at > 0) imgs.unshift(imgs.splice(at, 1)[0]);
   else if (at < 0) show(first, imgs[0]);
   box.querySelectorAll('.hero-slide').forEach(el => { if (el !== first) el.remove(); });
