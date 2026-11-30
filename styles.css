@@ -59,8 +59,11 @@ body{
    RTL (Arabic) — Cairo replaces the Latin display faces everywhere,
    since Fraunces has no Arabic glyphs
    ============================================================ */
-[dir="rtl"] body{font-family:"Cairo","Hanken Grotesk",system-ui,sans-serif}
-[dir="rtl"] *{font-family:"Cairo",sans-serif !important;font-style:normal !important}
+/* "Cairo stand-in" is an empty font (one space, Cairo's ascent and descent) that is ready at once:
+   until Cairo arrives, text already sits where it will, so the page does not move */
+@font-face{font-family:"Cairo stand-in";font-weight:200 900;unicode-range:U+0020;src:url(data:font/ttf;base64,AAEAAAAKAIAAAwAgT1MvMksnRdkAAAEoAAAAYGNtYXAADABzAAABkAAAADRnbHlmAAAAAAAAAcwAAAABaGVhZCQVDOAAAACsAAAANmhoZWEFGP6jAAAA5AAAACRobXR4ANwAAAAAAYgAAAAGbG9jYQAAAAAAAAHEAAAABm1heHAAAwACAAABCAAAACBuYW1lL8l2pQAAAdAAAABjcG9zdAADAAAAAAI0AAAAIAABAAAAAQAAW38MNV8PPPUAAwPoAAAAAOJ/ZgAAAAAA4n9mAAAAAAAAAAAAAAAAAwACAAAAAAAAAAEAAAUX/cUAAADcAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAEAAAACAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAABADcAZAABQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAPz8/PwDAACAAIAUX/cUAAAUgAjsAAAAAAAAAAAH0ArwAAAAgAAAA3AAAAAAAAAAAAAIAAAADAAAAFAADAAEAAAAUAAQAIAAAAAQABAABAAAAIP//AAAAIP///+EAAQAAAAAAAAAAAAAAAAAAAAAAAAAEADYAAQAAAAAAAQAIAAAAAQAAAAAAAgAHAAgAAwABBAkAAQAQAA8AAwABBAkAAgAOAB9TdGFuZCBJblJlZ3VsYXIAUwB0AGEAbgBkACAASQBuAFIAZQBnAHUAbABhAHIAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=) format("truetype")}
+[dir="rtl"] body{font-family:"Cairo","Cairo stand-in","Hanken Grotesk",system-ui,sans-serif}
+[dir="rtl"] *{font-family:"Cairo","Cairo stand-in",sans-serif !important;font-style:normal !important}
 /* form controls keep Cairo's own line height while it is still loading, so the page does not move
    when it arrives (no weight: any rule that sets a line height still wins) */
 :where([dir="rtl"]) :where(input,button,select,textarea){line-height:1.874}

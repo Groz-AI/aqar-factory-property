@@ -272,11 +272,14 @@ function finishImages(html, crawler) {
   }
   return out;
 }
+// an Arabic page that asks for it (the blog) starts loading the Arabic font together with the page
+const ARABIC_FONTS = ['cairo-arabic', 'cairo-latin'].map(n => `<link rel="preload" as="font" type="font/woff2" href="/fonts/${n}.woff2" crossorigin>`).join('\n');
+const withArabicFonts = (html) => (/<html lang="ar"/.test(html) ? html.replace('<meta name="preload-arabic-fonts">', () => ARABIC_FONTS) : html);
 function finishHtml(html, crawler = false) {
   const resolved = html
     // server-built addresses of Vercel's resizer -> the copy made above (or the original)
     .replace(/\/api\/img\?u=([^"'&\s)]+)(?:&amp;|&)w=(\d+)/g, (m, u, w) => shownImage(decodeURIComponent(u), Number(w)));
-  return withShareImage(finishImages(withNewAddresses(resolved), crawler))
+  return withArabicFonts(withShareImage(finishImages(withNewAddresses(resolved), crawler)))
     .replace(/<script src="data\.js"><\/script>/, '<script src="/_img/manifest.js"></script>\n<script src="data.js"></script>')
     // lists inlined at build time are only for the first paint: store.js fetches the current ones
     .replace(/<script src="store\.js"><\/script>/, (m) => (html.includes('window.__PRELOAD=') ? '<script>window.__PRELOAD_STATIC=1;</script>\n' : '') + m);

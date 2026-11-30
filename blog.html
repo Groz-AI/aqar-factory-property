@@ -39,6 +39,8 @@
      both), and i18n.js's injectSeoLinks() adds the explicit per-language
      canonical + hreflang from the real URL on every load, before paint. -->
 <link rel="preconnect" href="https://api.aqar-factory.com" crossorigin />
+<!-- the Arabic page loads its font with the page, so its long lines do not move (cf/build.js fills this in) -->
+<meta name="preload-arabic-fonts">
 <!-- the banner photo starts loading with the page; phones get the lighter copy -->
 <link rel="preload" as="image" fetchpriority="high" href="/api/img?u=https%3A%2F%2Fpub-8984ca4087bd4a4e8908ca76e2fc6828.r2.dev%2F1787093644746-guib1a.png&w=961" media="(max-width: 700px)">
 <link rel="preload" as="image" fetchpriority="high" href="/api/img?u=https%3A%2F%2Fpub-8984ca4087bd4a4e8908ca76e2fc6828.r2.dev%2F1787093644746-guib1a.png&w=1600" media="(min-width: 701px)">
