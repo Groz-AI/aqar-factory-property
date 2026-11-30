@@ -304,6 +304,8 @@
    BLOG
    ============================================================ */
 .blog-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:30px;padding:40px 0}
+/* room for the articles while they load, so the footer does not jump down the screen */
+#blogGrid:empty{min-height:100vh}
 .blog-card{
   position:relative;background:#fff;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);
   box-shadow:var(--shadow-sm);transition:transform .5s var(--ease),box-shadow .5s var(--ease);
@@ -482,6 +484,10 @@
   background-size:cover;background-position:center;
 }
 .subpage-hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:30%;background:linear-gradient(180deg,transparent,var(--paper))}
+/* phones get the lighter copy of the banner photo, on pages that name one in --bg-phone */
+@media(max-width:700px){
+  .subpage-hero{background-image:linear-gradient(180deg,rgba(8,16,26,.62),rgba(8,16,26,.42) 45%,rgba(8,16,26,.72)),var(--bg-phone,var(--bg))}
+}
 .subpage-hero-in{position:relative;z-index:1;max-width:760px}
 .breadcrumb.light{color:rgba(255,255,255,.85)}
 .breadcrumb.light a:hover{color:#fff}

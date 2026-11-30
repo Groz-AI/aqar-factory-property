@@ -31,7 +31,7 @@ function cardHTML(p) {
   const tags = (pick(p, 'tags', 'tagsAr') || []).map(tag => `<span class="blog-tag">${tag}</span>`).join('');
   return `
   <a class="blog-card reveal" href="${window.buildUrl('blog', p)}">
-    <div class="blog-card-img" style="background-image:url('${U(p.cover, window.screenWidth(640, 960))}')"></div>
+    <div class="blog-card-img" data-bg="${U(p.cover, window.screenWidth(640, 960))}"></div>
     <div class="blog-card-body">
       ${tags ? `<div class="blog-card-tags">${tags}</div>` : ''}
       <h3>${pick(p, 'title', 'titleAr') || ''}</h3>
@@ -50,9 +50,21 @@ const revealObserver = 'IntersectionObserver' in window
     }), { threshold: .16 })
   : null;
 
+// a card's photo is asked for only when the card is near the screen: asking for all of them
+// at once held back the banner photo on phones
+const showPhoto = el => { el.style.backgroundImage = `url('${el.dataset.bg}')`; };
+const photoObserver = 'IntersectionObserver' in window
+  ? new IntersectionObserver(es => es.forEach(en => {
+      if (en.isIntersecting) { showPhoto(en.target); photoObserver.unobserve(en.target); }
+    }), { rootMargin: '300px 0px' })
+  : null;
+
 function render() {
   const list = [...POSTS].sort((a, b) => new Date(b.publishedAt || 0) - new Date(a.publishedAt || 0));
   blogGrid.innerHTML = list.map(cardHTML).join('');
+  blogGrid.querySelectorAll('.blog-card-img').forEach(el => photoObserver ? photoObserver.observe(el) : showPhoto(el));
+  // the room kept for loading articles is not needed when there are none
+  if (!list.length) blogGrid.style.minHeight = '0';
   [...blogGrid.children].forEach((el, i) => {
     el.style.animationDelay = `${i * 60}ms`;
     if (revealObserver) {

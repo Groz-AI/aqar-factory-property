@@ -150,6 +150,12 @@ async function buildImages() {
   for (const r of await optional(rows('content_blocks', 'select=*'))) if (r.key === 'hero') collectImages('content_blocks', (r.value && r.value.images) || [], 'images', large);
   // (the call-to-action photo at the foot of the home page sits under a tint too)
   for (const m of fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').matchAll(/class="cta-img" style="background-image:url\('\/api\/img\?u=([^&']+)/g)) large.set(decodeURIComponent(m[1]), null);
+  // (and the blog's banner photo, for the phone copy blog.html asks for)
+  for (const m of fs.readFileSync(path.join(ROOT, 'blog.html'), 'utf8').matchAll(/--bg-phone:url\('\/api\/img\?u=([^&']+)/g)) {
+    const u = decodeURIComponent(m[1]);
+    large.set(u, null);
+    if (!found.has(u)) found.set(u, new Set([960, 1600]));
+  }
   for (const u of large.keys()) { const s = found.get(u); if (s && s.delete(960)) s.add(HERO_PHONE); }
   const list = [...found.entries()].filter(([u]) => /\.(jpe?g|jfif|png|webp|avif)$/i.test(u))
     .sort((a, b) => Number(large.has(b[0])) - Number(large.has(a[0])))   // those first, in case time runs out
