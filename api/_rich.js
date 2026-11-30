@@ -117,7 +117,8 @@ function sanitize(html) {
       const src = safeHref(attr(token, 'src'));
       if (!/^https?:/i.test(src)) continue;
       makeHolder();
-      out.push(`<img src="${escAttr(src)}" alt="${escAttr(attr(token, 'alt'))}">`);
+      // data-dim: the site build writes the photo's width and height in its place
+      out.push(`<img data-dim="content" src="${escAttr(src)}" alt="${escAttr(attr(token, 'alt'))}">`);
       continue;
     }
     if (name === 'a') {
@@ -175,16 +176,21 @@ function sanitize(html) {
   return result.replace(/<br>(\s*<\/(?:p|li|td|th|h2|h3|h4)>)/g, '$1').trim();
 }
 
-// the whole block list of a project, unit or article
-function blocksToHtml(blocks, { altText = '', word = 'image', imageUrl = (u) => u } = {}) {
+// the whole block list of a project, unit or article. "figure" is for the visitor's page: pictures
+// are wrapped as blocks-render.js draws them, so nothing moves when the script redraws the text
+function blocksToHtml(blocks, { altText = '', word = 'image', imageUrl = (u) => u, figure = false } = {}) {
   let imageNo = 0;
   // a different description per picture (name + running number), not one repeated alt
-  const picture = (src) => (src ? `<img src="${escAttr(imageUrl(src))}" alt="${escAttr(`${altText} – ${word} ${++imageNo}`)}">` : '');
+  const picture = (src, own) => {
+    if (!src) return '';
+    const img = `<img data-dim="content" src="${escAttr(imageUrl(src))}" alt="${escAttr(`${altText} – ${word} ${++imageNo}`)}"${figure ? ' loading="lazy"' : ''}>`;
+    return figure && own ? `<figure class="blog-block-image">${img}</figure>` : img;
+  };
   const slot = (s) => (!s ? '' : s.type === 'image' ? picture(s.image) : sanitize(s.text));
   return (Array.isArray(blocks) ? blocks : []).map((b) => {
     if (!b) return '';
     switch (b.type) {
-      case 'image': return picture(b.image);
+      case 'image': return picture(b.image, true);
       // a heading field sometimes holds whole pasted paragraphs: those come out as paragraphs
       case 'heading': return b.text ? sanitize(`<h2>${b.text}</h2>`) : '';
       case 'quote':

@@ -114,7 +114,8 @@
   };
   window.cityText = function (n) {
     const v = window.biText(n);
-    return (window.i18n && window.i18n.lang === 'ar' && cityArMap[v]) || v;
+    // a city without an Arabic name in the admin uses the site's dictionary (i18n.js)
+    return window.i18n && window.i18n.lang === 'ar' ? cityArMap[v] || window.i18n.t(v) : v;
   };
 
   // map a DB project row to the shape pages expect

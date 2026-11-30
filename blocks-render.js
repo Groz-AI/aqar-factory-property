@@ -124,6 +124,21 @@
 
   // R2 photos are shown resized (window.U in data.js -> /api/img); anything else is unchanged
   function shown(src, w) { return typeof window !== 'undefined' && window.U && /^https?:/.test(src) ? window.U(src, w) : src; }
+  // smaller copies for smaller screens (the same choice cf/build.js writes into the server's page)
+  const sizesFor = (src) => (window.imgSet && window.SIZES && /^https?:/.test(src) ? window.imgSet(src, window.SIZES.content) : '');
+
+  // every picture gets the shape the site build measured (/_img/dims.js: height per 1000 of width),
+  // so the browser keeps its space while it loads and the text under it does not jump
+  function sizePictures(html) {
+    const shapes = window.__IMGH;
+    if (!shapes || html.indexOf('<img') < 0) return html;
+    return html.replace(/<img\b[^>]*>/gi, (tag) => {
+      if (/\s(width|height)\s*=/i.test(tag)) return tag;
+      const m = tag.match(/\ssrc="(?:\/_img\/([^"]+?)-\d+\.webp|https:\/\/pub-[a-z0-9]+\.r2\.dev\/([^"?#]+))"/);
+      const name = m && (m[1] || m[2]);
+      return name && shapes[name] ? tag.replace(/^<img/i, `<img width="1000" height="${shapes[name]}"`) : tag;
+    });
+  }
 
   function slotHTML(slot) {
     if (!slot) return '';
@@ -131,7 +146,7 @@
       const src = /^(https?:)?\/\//.test(slot.image) || /^data:/.test(slot.image)
         ? slot.image
         : `https://images.unsplash.com/photo-${slot.image}?auto=format&fit=crop&w=800&q=80`;
-      return `<img src="${esc(shown(src, 800))}" alt="" loading="lazy">`;
+      return `<img src="${esc(shown(src, 800))}"${sizesFor(src)} alt="" loading="lazy">`;
     }
     return slot && slot.text ? `<p${alignStyle(slot)}>${slot.text}</p>` : '';
   }
@@ -147,7 +162,7 @@
       const src = /^(https?:)?\/\//.test(b.image) || /^data:/.test(b.image)
         ? b.image
         : `https://images.unsplash.com/photo-${b.image}?auto=format&fit=crop&w=1200&q=80`;
-      return `<figure class="blog-block-image"><img src="${esc(shown(src, 1200))}" alt="" loading="lazy"></figure>`;
+      return `<figure class="blog-block-image"><img src="${esc(shown(src, 1200))}"${sizesFor(src)} alt="" loading="lazy"></figure>`;
     }
     if (b.type === 'quote') return b.text ? `<blockquote class="blog-block-quote"${alignStyle(b)}>${b.text}</blockquote>` : '';
     if (b.type === 'list') {
@@ -239,6 +254,6 @@
   }
 
   window.renderBlocks = function renderBlocks(blocks) {
-    return withNewAddresses((Array.isArray(blocks) ? blocks : []).map(blockHTML).join(''));
+    return sizePictures(withNewAddresses((Array.isArray(blocks) ? blocks : []).map(blockHTML).join('')));
   };
 })();

@@ -40,6 +40,8 @@
      injectSeoLinks() creates the real, per-unit one from the actual URL
      once it's known (runs on every page load, before paint) -->
 <link rel="preconnect" href="https://api.aqar-factory.com" crossorigin />
+<!-- the text font loads with the page, so lines do not re-wrap later (cf/build.js fills this in) -->
+<meta name="preload-fonts">
 <link rel="stylesheet" href="styles.css" />
 <link rel="stylesheet" href="pages.css" />
 </head>

@@ -28,6 +28,8 @@ window.imgSet = (id, sizes) => { const s = window.SRCSET(id); return s ? ' srcse
 window.SIZES = {
   card: '(max-width: 700px) and (min-resolution: 2.5dppx) 60vw, (max-width: 700px) 85vw, (max-width: 1100px) 46vw, 31vw',
   half: '(max-width: 800px) 92vw, 46vw',
+  // a photo inside a page's text (blocks-render.js)
+  content: '(max-width: 800px) 92vw, 720px',
   // the hero fills a tall box on phones, so it asks for more than the screen width (960px on most phones)
   hero: '(max-width: 700px) and (min-resolution: 2.5dppx) 70vw, 100vw'
 };

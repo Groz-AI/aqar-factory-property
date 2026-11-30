@@ -31,7 +31,7 @@
 // shared with project.js/unit.js/blog-post.js (loaded there as a plain
 // <script>) so crawler and browser JSON-LD are built by the same code
 const SchemaHelpers = require('../schema-helpers.js');
-const { localizeLinksAr, setLangSwitch, toArabicHtml, replaceContainerContents, applyHomeContent, loadDict, oneLanguage } = require('./_i18n-server.js');
+const { setLangSwitch,toArabicHtml, replaceContainerContents, applyHomeContent, loadDict, oneLanguage } = require('./_i18n-server.js');
 const Rich = require('./_rich.js');
 const { homeForCrawlers } = require('./preload.js');
 
@@ -235,7 +235,7 @@ async function fetchRelatedUnits(devId, devName, excludeSlug, limit = 6) {
 async function fetchUnitsForProject(projectId, limit = 12) {
   try {
     const res = await fetch(
-      `${SUPA_URL}/rest/v1/units?select=slug,slug_ar,name,name_ar&project_id=eq.${encodeURIComponent(projectId)}&published=eq.true&limit=${limit}`,
+      `${SUPA_URL}/rest/v1/units?select=slug,slug_ar,name,name_ar,type,location,price&project_id=eq.${encodeURIComponent(projectId)}&published=eq.true&order=sort_order.asc&limit=${limit}`,
       { headers: { apikey: SUPA_ANON_KEY, Authorization: `Bearer ${SUPA_ANON_KEY}` } }
     );
     if (!res.ok) return [];
@@ -455,8 +455,8 @@ function siteNav(isAr) {
 
 // the page's own rich content with its structure kept: headings, lists, tables,
 // links and bold stay what they are (see _rich.js - nothing else gets through)
-function blocksToSafeHtml(blocks, altText, word) {
-  return Rich.blocksToHtml(blocks, { altText, word: word || 'image', imageUrl: (u) => img(u, 800) });
+function blocksToSafeHtml(blocks, altText, word, figure) {
+  return Rich.blocksToHtml(blocks, { altText, word: word || 'image', imageUrl: (u) => img(u, 800), figure });
 }
 
 // the crawler version has no site stylesheet: just enough for a phone screen
@@ -476,7 +476,7 @@ function pageHTML({ noindex, singleLanguage, title, description, image, url, can
     ? `<h2>${isAr ? 'الاستشاريون' : 'Consultants'}</h2><ul>${consultants.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : '';
   const brochureLink = brochurePdf ? `<p><a href="${esc(brochurePdf)}">${isAr ? 'الكتيّب (PDF)' : 'Brochure (PDF)'}</a></p>` : '';
   const galleryHtml = (gallery && gallery.length)
-    ? `<h2>${isAr ? `معرض الصور (${gallery.length})` : `Gallery (${gallery.length} photos)`}</h2>` + gallery.map((g, i) => `<img src="${esc(g)}" alt="${esc(title)} – ${isAr ? 'صورة' : 'photo'} ${i + 1}">`).join('')
+    ? `<h2>${isAr ? `معرض الصور (${gallery.length})` : `Gallery (${gallery.length} photos)`}</h2>` + gallery.map((g, i) => `<img data-dim src="${esc(g)}" alt="${esc(title)} – ${isAr ? 'صورة' : 'photo'} ${i + 1}">`).join('')
     : '';
   const projectUnitsHtml = (projectUnits && projectUnits.length)
     ? `<h2>${isAr ? 'وحدات المشروع' : 'Units in this project'}</h2><ul>${projectUnits.map(r => `<li><a href="${esc(r.url)}">${esc(r.name)}</a></li>`).join('')}</ul>`
@@ -526,7 +526,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
 <main>
 ${crumbHtml}
 <h1>${esc(title)}</h1>
-${image ? `<img src="${esc(image)}" alt="${esc(title)}">` : ''}
+${image ? `<img data-dim src="${esc(image)}" alt="${esc(title)}">` : ''}
 ${parentHtml}
 ${contentHtml || `<p>${esc(bodyText)}</p>`}
 ${factsList}
@@ -677,6 +677,78 @@ async function handleStatic(req, res, params) {
   }
 }
 
+/* ---------- the visitor page's own parts, written into its first HTML ----------
+   project.js / unit.js / blog-post.js draw these again from the database. Written
+   here the same way, nothing below them moves when they do. Keep the two in step. */
+const PIN_SVG = '<svg viewBox="0 0 24 24" fill="none"><path d="M12 21s7-6.3 7-11a7 7 0 1 0-14 0c0 4.7 7 11 7 11Z" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="10" r="2.5" stroke="currentColor" stroke-width="1.6"/></svg>';
+const CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none"><path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ARROW_SVG = '<svg viewBox="0 0 24 24" fill="none"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// window.formatPrice (card-contact.js)
+const shownPrice = (v) => { const s = String(v == null ? '' : v).trim(); return /^\d+$/.test(s) ? 'EGP ' + Number(s).toLocaleString('en-US') : s; };
+const sitePath = (u) => String(u || '').replace(/^https?:\/\/[^/]+/, '');
+
+function fillVisitorParts(page, { table, row, isAr, tr, city, developer, parentProject, ownUnits }) {
+  const put = (needle, replacement) => { page = page.replace(needle, () => replacement); };
+  const local = (en, ar) => (isAr && row[ar]) ? row[ar] : row[en];
+  const here = (v) => oneLanguage(v, isAr);
+
+  if (table === 'blog_posts') {
+    const tags = (isAr && Array.isArray(row.tags_ar) && row.tags_ar.length) ? row.tags_ar : row.tags;
+    const date = new Date(row.published_at || row.created_at || '');
+    put('<b id="crumbTitle">Article</b>', `<b id="crumbTitle">${esc(local('title', 'title_ar') || '')}</b>`);
+    put('<div class="blog-post-tags" id="postTags"></div>', `<div class="blog-post-tags" id="postTags">${(Array.isArray(tags) ? tags : []).map(t => `<span class="blog-tag">${esc(t)}</span>`).join('')}</div>`);
+    put('<b id="authorName"></b>', `<b id="authorName">${esc(row.author_name || '')}</b>`);
+    put('<span class="blog-post-date" id="postDate"></span>', `<span class="blog-post-date" id="postDate">${isNaN(date) ? '' : esc(date.toLocaleDateString(isAr ? 'ar' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' }))}</span>`);
+    return page;
+  }
+
+  const unitPage = table === 'units';
+  const badge = (text, dark) => `<span class="dbadge${dark ? ' dark' : ''}">${esc(text || '')}</span>`;
+  put('<div class="detail-badges" id="badges"></div>', `<div class="detail-badges" id="badges">${unitPage
+    ? badge(row.type ? tr(row.type) : '', true) + (row.badge ? badge(tr(row.badge)) : '')
+    : badge(row.category ? tr(row.category) : '', true) + badge(row.status ? tr(row.status) : '') + badge(row.year)}</div>`);
+  const locId = unitPage ? 'unitLoc' : 'projLoc';
+  if (row.location) page = page.replace(new RegExp(`<p class="d-loc" id="${locId}">[^<]*</p>`), () => `<p class="d-loc" id="${locId}">${PIN_SVG}${esc(here(row.location))}</p>`);
+  if (row.price) page = page.replace(/<div class="price" id="price" hidden>(?:<small>[^<]*<\/small>)?<\/div>/, () => `<div class="price" id="price"><small>${esc(tr(unitPage ? 'Price' : 'Starting from'))}</small>${esc(shownPrice(row.price))}</div>`);
+
+  const cityValue = city ? `<a class="dev-link" href="${esc(sitePath(city.href))}">${esc(city.name)}</a>` : '';
+  const facts = (unitPage
+    ? [['Type', row.type ? esc(tr(row.type)) : ''], ['Bedrooms', esc(row.beds || '')], ['Bathrooms', esc(row.baths || '')], ['Area', esc(row.area || '')], ['Location', esc(here(row.location) || '')]]
+    : [['Status', row.status ? esc(tr(row.status)) : ''], ['Handover', esc(row.handover || '')], ['Units', esc(row.units || '')], ['Floors', esc(row.floors || '')], ['Unit size', esc(row.area || '')], ['City', cityValue || esc(row.city || '')], ['Location', esc(here(row.location) || '')]])
+    .filter(([, v]) => v).map(([k, v]) => `<div><dt>${esc(tr(k))}</dt><dd>${v}</dd></div>`).join('')
+    + (unitPage && cityValue ? `<div id="factCity"><dt>${esc(tr('City'))}</dt><dd>${cityValue}</dd></div>` : '');
+  put('<dl class="fact-list" id="factList"></dl>', `<dl class="fact-list" id="factList">${facts}</dl>`);
+
+  if (unitPage) {
+    if (parentProject) {
+      put('<a href="#" class="project-link-banner" id="projectBanner" hidden>', `<a href="${esc(sitePath(parentProject.url))}" class="project-link-banner" id="projectBanner">`);
+      put('<span class="plb-name" id="projectBannerName"></span>', `<span class="plb-name" id="projectBannerName">${esc(parentProject.name)}</span>`);
+    }
+    return page;
+  }
+
+  put('<div class="amenity-grid" id="amenities"></div>', `<div class="amenity-grid" id="amenities">${(row.amenities || []).map(a => `<div class="amenity"><span class="ic">${CHECK_SVG}</span>${esc(a)}</div>`).join('')}</div>`);
+  if (developer) {
+    put('<b id="devName">—</b>', `<b id="devName">${developer.href ? `<a href="${esc(sitePath(developer.href))}">${esc(developer.text)}</a>` : esc(developer)}</b>`);
+  }
+  if (row.brochure_pdf) page = page.replace(/(<a href=")#("[^>]*id="brochureBtn") hidden/, (m, a, b) => a + esc(row.brochure_pdf) + b);
+  // "units in this project" sits above the facts: its first card, so it does not push them down later
+  if (ownUnits.length) {
+    const u = ownUnits[0];
+    const name = (isAr && u.name_ar) || u.name;
+    const href = `${isAr ? '/ar' : ''}/unit/${encodeURIComponent(String((isAr && u.slug_ar) || u.slug).replace(/^\/+|\/+$/g, ''))}`;
+    const card = `<a class="pcard" href="${esc(href)}"><div class="pcard-img" data-gallery><div class="pg-shade"></div><span class="pcard-cat">${esc(u.type ? tr(u.type) : '')}</span></div>` +
+      `<div class="pcard-body"><h3>${esc(name)}</h3><p class="pcard-loc">${PIN_SVG}${esc(here(u.location) || '')}</p><div class="pcard-foot"><span class="pcard-price">${esc(shownPrice(u.price))}</span><span class="arrow">${ARROW_SVG}</span></div></div></a>`;
+    put('<div class="unit-carousel-aside" id="projectUnitsSection" hidden>', '<div class="unit-carousel-aside" id="projectUnitsSection">');
+    put('<div class="unit-carousel-track" id="projectUnits"></div>', `<div class="unit-carousel-track in" id="projectUnits">${card}</div>`);
+    if (ownUnits.length > 1) {
+      put('<div class="testi-nav" id="projectUnitsNav" hidden>', '<div class="testi-nav" id="projectUnitsNav">');
+      put('<span id="projectUnitsPages">01</span>', `<span id="projectUnitsPages">${String(ownUnits.length).padStart(2, '0')}</span>`);
+    }
+  }
+  return page;
+}
+
 // the page template real visitors get (project.html / unit.html /
 // blog-post.html), fetched with the internal header middleware lets
 // straight through
@@ -797,7 +869,7 @@ async function handleDetail(req, res, params) {
 
   let title, description, image, facts = [], bodyText = '';
   let amenities = [], gallery = [], consultants = [], brochurePdf = '', related = [], projectUnits = [], parentProject = null, parentRow = null;
-  let relatedArticles = [], relatedProjects = [], city = null;
+  let relatedArticles = [], relatedProjects = [], city = null, ownUnitRows = [];
   if (table === 'blog_posts') {
     title = pick('seo_title', 'seo_title_ar') || pick('title', 'title_ar');
     description = pick('seo_description', 'seo_description_ar') || pick('excerpt', 'excerpt_ar');
@@ -857,6 +929,7 @@ async function handleDetail(req, res, params) {
         ...relProjects.map(r => ({ name: (isAr && r.name_ar) || r.name, url: linkUrl(r.slug, r.slug_ar, 'projects') })),
         ...relUnits.map(r => ({ name: (isAr && r.name_ar) || r.name, url: linkUrl(r.slug, r.slug_ar, 'units') }))
       ];
+      ownUnitRows = ownUnits;
       projectUnits = ownUnits.map(r => ({ name: (isAr && r.name_ar) || r.name, url: linkUrl(r.slug, r.slug_ar, 'units') }));
     }
   } else {
@@ -1064,7 +1137,8 @@ async function handleDetail(req, res, params) {
             .replace('<div class="blog-grid" id="relatedProjects"></div>', () => `<div class="blog-grid" id="relatedProjects">${cards(relatedProjects)}</div>`);
         }
       }
-      if (isAr) page = localizeLinksAr(page.replace('<html lang="en">', '<html lang="ar" dir="rtl">'));
+      // an Arabic page arrives with its fixed texts in Arabic (and its links under /ar/)
+      if (isAr) page = await toArabicHtml(page);
       // the language switch leads to this same page in the other language
       page = setLangSwitch(page, isAr, hreflangEn, hreflangAr);
       // the visible heading is a placeholder in the template ("Project",
@@ -1084,15 +1158,16 @@ async function handleDetail(req, res, params) {
       const fill = (needle, replacement) => { if (page.includes(needle)) page = page.replace(needle, () => replacement); };
       if (table !== 'blog_posts') {
         if (nameText) fill('<b id="crumbName">' + (table === 'units' ? 'Unit' : 'Project') + '</b>', `<b id="crumbName">${nameText}</b>`);
-        if (row.location) fill(`<p class="d-loc" id="${table === 'units' ? 'unitLoc' : 'projLoc'}"></p>`, `<p class="d-loc" id="${table === 'units' ? 'unitLoc' : 'projLoc'}">${esc(oneLanguage(row.location, isAr))}</p>`);
         if (table === 'projects' && row.tagline) fill('<p class="detail-tagline" id="tagline"></p>', `<p class="detail-tagline" id="tagline">${esc(row.tagline)}</p>`);
-        const aboutHtml = (bodyBlocks && blocksToSafeHtml(bodyBlocks, String(h1Text || ''), isAr ? 'صورة' : 'photo'))
+        const aboutHtml = (bodyBlocks && blocksToSafeHtml(bodyBlocks, String(h1Text || ''), isAr ? 'صورة' : 'photo', true))
           || (table === 'units' && description ? `<p>${esc(description)}</p>` : '');
         if (aboutHtml) {
           fill(table === 'units' ? '<div id="description" class="rich-content"></div>' : '<div id="about" class="rich-content"></div>',
             `<div id="${table === 'units' ? 'description' : 'about'}" class="rich-content">${aboutHtml}</div>`);
         }
       }
+      const devFactValue = (facts.find(([k]) => k === (isAr ? 'المطوّر' : 'Developer')) || [])[1];
+      page = fillVisitorParts(page, { table, row, isAr, tr, city, developer: devFactValue, parentProject, ownUnits: ownUnitRows });
       const coverUrl = img(row.cover, 1600);
       if (coverUrl) {
         page = page.replace(/(<div class="detail-hero-img" id="heroImg"[^>]*>)(<\/div>)/, (m, open, close) =>

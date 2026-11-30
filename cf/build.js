@@ -113,6 +113,15 @@ const normalize = (p) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
 
 /* ---------- photos: resized copies made once, here ---------- */
 const manifest = {};
+const dims = {};     // photo -> [width, height] of its largest copy: pages reserve the space it will take
+const shares = {};   // photo -> [width, height] of its 1200-wide JPEG, the picture link previews show
+const SHARE_WIDTH = 1200;
+const nameOf = (u) => String(u || '').split('/').pop();
+// the photos placed inside admin content (their shapes are sent to the browser in _img/dims.js)
+const CONTENT_FIELDS = ['about_blocks', 'about_blocks_ar', 'description_blocks', 'description_blocks_ar', 'blocks', 'blocks_ar'];
+const contentPhotos = new Set();
+// the photos a detail page offers as its share picture
+const sharePhotos = new Set();
 // the large photos' 960-wide copy: its own number, so earlier (heavier) copies are not reused
 const HERO_PHONE = 961;
 function wantedSizes(table, key) {
@@ -136,7 +145,12 @@ async function buildImages() {
   const setting = process.env.IMAGES === undefined ? Infinity : Number(process.env.IMAGES);
   const found = new Map();
   for (const table of ['projects', 'units', 'cities', 'developers', 'blog_posts', 'market_updates']) {
-    (await optional(rows(table, 'select=*&published=eq.true'))).forEach(r => collectImages(table, r, '', found));
+    (await optional(rows(table, 'select=*&published=eq.true'))).forEach(r => {
+      collectImages(table, r, '', found);
+      CONTENT_FIELDS.forEach(f => (JSON.stringify(r[f] || '').match(R2_RE) || []).forEach(u => contentPhotos.add(nameOf(u))));
+      const own = table === 'market_updates' ? JSON.stringify(r) : JSON.stringify([r.cover, r.gallery && r.gallery[0]]);
+      if (table !== 'cities' && table !== 'developers') (own.match(R2_RE) || []).forEach(u => sharePhotos.add(nameOf(u)));
+    });
   }
   for (const table of ['content_blocks', 'settings', 'site_settings', 'testimonials']) {
     (await optional(rows(table, 'select=*'))).forEach(r => collectImages(table, r, '', found));
@@ -188,6 +202,26 @@ async function buildImages() {
       return true;
     } catch (_) { return false; }
   }
+  // a JPEG about 1200 wide for link previews (WhatsApp, Facebook, X), kept small enough for them
+  async function buildSharePhoto(name, source) {
+    const file = path.join(cacheDir, `${name}-share.jpg`);
+    try {
+      if (!fs.existsSync(file)) {
+        const earlier = live && await realFetch(`${live}/_img/${encodeURIComponent(name)}-${SHARE_WIDTH}.jpg`, { signal: AbortSignal.timeout(20000) }).catch(() => null);
+        if (earlier && earlier.status === 200 && /jpeg/.test(earlier.headers.get('content-type') || '')) fs.writeFileSync(file, Buffer.from(await earlier.arrayBuffer()));
+        else {
+          const make = (quality) => sharp(source).resize({ width: SHARE_WIDTH, withoutEnlargement: true }).flatten({ background: '#ffffff' }).jpeg({ quality, mozjpeg: true }).toBuffer();
+          let out = await make(80);
+          if (out.length > 290 * 1024) out = await make(62);
+          fs.writeFileSync(file, out);
+        }
+      }
+      const data = fs.readFileSync(file);
+      const m = await sharp(data).metadata();
+      write(`_img/${name}-${SHARE_WIDTH}.jpg`, data);
+      shares[name] = [m.width, m.height];
+    } catch (e) { log('share photo not made: ' + name + ' ' + e.message); }
+  }
   await pool(list, 8, async ([url, sizes]) => {
     const name = url.split('/').pop();
     const wanted = [...sizes].sort((a, b) => a - b);
@@ -222,7 +256,13 @@ async function buildImages() {
         write(`_img/${name}-${s}.webp`, fs.readFileSync(copy(s)));
         done.push(s);
       }
-      if (done.length) manifest[name] = done;
+      if (done.length) {
+        manifest[name] = done;
+        const largest = copy(done[done.length - 1]);
+        const m = await sharp(largest).metadata();
+        if (m.width && m.height) dims[name] = [m.width, m.height];
+        if (sharePhotos.has(name)) await buildSharePhoto(name, largest);
+      }
       if (++made % 200 === 0) log(`photos ${made}/${list.length}`);
     } catch (e) { failed++; }
   });
@@ -237,7 +277,25 @@ function shownImage(original, width) {
 }
 const R2_PHOTO = /^https:\/\/pub-[a-z0-9]+\.r2\.dev\/([^?#"'\s]+)$/;
 // the same "sizes" values as window.SIZES in data.js
-const SIZES = { card: '(max-width: 700px) and (min-resolution: 2.5dppx) 60vw, (max-width: 700px) 85vw, (max-width: 1100px) 46vw, 31vw', half: '(max-width: 800px) 92vw, 46vw', hero: '(max-width: 700px) and (min-resolution: 2.5dppx) 70vw, 100vw' };
+const SIZES = { card: '(max-width: 700px) and (min-resolution: 2.5dppx) 60vw, (max-width: 700px) 85vw, (max-width: 1100px) 46vw, 31vw', half: '(max-width: 800px) 92vw, 46vw', hero: '(max-width: 700px) and (min-resolution: 2.5dppx) 70vw, 100vw', content: '(max-width: 800px) 92vw, 720px' };
+// width and height attributes for the copy shown, so the browser keeps its space while it loads
+function sizeOf(name, src) {
+  const d = dims[name];
+  const copy = Number((src.match(/-(\d+)\.webp$/) || [])[1]);
+  if (!d || !copy) return '';
+  const w = Math.min(copy, d[0]);
+  return ` width="${w}" height="${Math.round(d[1] * w / d[0])}"`;
+}
+// og:image / twitter:image: the 1200-wide copy on this site instead of the large original
+function finishShareTags(html) {
+  return html.replace(/<meta (property="og:image"|name="twitter:image") content="(https:\/\/pub-[a-z0-9]+\.r2\.dev\/[^"]+)"\s*\/?>/g, (tag, which, url) => {
+    const name = nameOf(url);
+    const s = shares[name];
+    if (!s) return tag;
+    const meta = `<meta ${which} content="${SITE}/_img/${name}-${SHARE_WIDTH}.jpg">`;
+    return which.includes('og:') ? `${meta}\n<meta property="og:image:width" content="${s[0]}">\n<meta property="og:image:height" content="${s[1]}">` : meta;
+  });
+}
 const srcsetOf = (name) => (manifest[name] && manifest[name].length > 1 ? manifest[name].map(s => `/_img/${name}-${s}.webp ${s}w`).join(', ') : '');
 
 // the photos written into the page by the server: the copies on this site's domain instead of the
@@ -245,15 +303,19 @@ const srcsetOf = (name) => (manifest[name] && manifest[name].length > 1 ? manife
 // get full addresses. (Data inlined for the scripts and share images keep the original address.)
 function finishImages(html, crawler) {
   const full = (u) => (u.startsWith('/') ? SITE + u : u);
-  let out = html.replace(/<img\b[^>]*>/g, (tag) => {
+  let out = html.replace(/<img\b[^>]*>/g, (raw) => {
+    // data-dim marks a picture that gets width and height here ("content": inside admin text)
+    const marked = raw.match(/\sdata-dim(?:="([^"]*)")?/);
+    const tag = marked ? raw.replace(marked[0], '') : raw;
     const found = tag.match(/\ssrc="([^"]*)"/);
     if (!found) return tag;
     let src = found[1];
     const name = (src.match(R2_PHOTO) || [])[1] || (src.match(/^\/_img\/(.+)-\d+\.webp$/) || [])[1];
     if (!name || !manifest[name]) return tag;
-    const kind = /class="[^"]*hero-slide/.test(tag) || /\swidth="1600"/.test(tag) ? 'hero' : /class="[^"]*city-card-img/.test(tag) ? 'half' : 'card';
-    if (R2_PHOTO.test(src)) src = shownImage(src, kind === 'hero' ? 1600 : 960);
+    const kind = marked && marked[1] === 'content' ? 'content' : /class="[^"]*hero-slide/.test(tag) || /\swidth="1600"/.test(tag) ? 'hero' : /class="[^"]*city-card-img/.test(tag) ? 'half' : 'card';
+    if (R2_PHOTO.test(src)) src = shownImage(src, kind === 'hero' ? 1600 : kind === 'content' && !crawler ? 1200 : 960);
     let next = tag.replace(found[0], () => ` src="${crawler ? full(src) : src}"`);
+    if (marked && !/\swidth=/.test(tag)) next = next.replace('<img', () => `<img${sizeOf(name, src)}`);
     // crawler pages take srcset only on pictures whose size the stylesheet sets (the home page's hero
     // and cards): on any other picture there, "sizes" would change how large it is drawn
     const set = (!crawler || /class="[^"]*(hero-slide|pg-slide|city-card-img)/.test(tag)) && !/\ssrcset=/.test(tag) && srcsetOf(name);
@@ -272,15 +334,21 @@ function finishImages(html, crawler) {
   }
   return out;
 }
-// an Arabic page that asks for it (the blog) starts loading the Arabic font together with the page
-const ARABIC_FONTS = ['cairo-arabic', 'cairo-latin'].map(n => `<link rel="preload" as="font" type="font/woff2" href="/fonts/${n}.woff2" crossorigin>`).join('\n');
-const withArabicFonts = (html) => (/<html lang="ar"/.test(html) ? html.replace('<meta name="preload-arabic-fonts">', () => ARABIC_FONTS) : html);
+// pages that ask for it start loading their text font together with the page, so lines do not re-wrap
+// later: "preload-arabic-fonts" (the blog) on the Arabic page only, "preload-fonts" (the project, unit
+// and article pages) in either language
+const preloadFonts = (...names) => names.map(n => `<link rel="preload" as="font" type="font/woff2" href="/fonts/${n}.woff2" crossorigin>`).join('\n');
+const withFonts = (html) => (/<html lang="ar"/.test(html)
+  ? html.replace(/<meta name="preload-(?:arabic-)?fonts">/, () => preloadFonts('cairo-arabic', 'cairo-latin'))
+  : html.replace('<meta name="preload-fonts">', () => preloadFonts('hanken-grotesk-latin')));
 function finishHtml(html, crawler = false) {
   const resolved = html
     // server-built addresses of Vercel's resizer -> the copy made above (or the original)
     .replace(/\/api\/img\?u=([^"'&\s)]+)(?:&amp;|&)w=(\d+)/g, (m, u, w) => shownImage(decodeURIComponent(u), Number(w)));
-  return withArabicFonts(withShareImage(finishImages(withNewAddresses(resolved), crawler)))
+  return withFonts(withShareImage(finishShareTags(finishImages(withNewAddresses(resolved), crawler))))
     .replace(/<script src="data\.js"><\/script>/, '<script src="/_img/manifest.js"></script>\n<script src="data.js"></script>')
+    // pages that draw admin content need the shapes of its photos
+    .replace(/<script src="blocks-render\.js"><\/script>/, '<script src="/_img/dims.js"></script>\n<script src="blocks-render.js"></script>')
     // lists inlined at build time are only for the first paint: store.js fetches the current ones
     .replace(/<script src="store\.js"><\/script>/, (m) => (html.includes('window.__PRELOAD=') ? '<script>window.__PRELOAD_STATIC=1;</script>\n' : '') + m);
 }
@@ -389,6 +457,10 @@ function addressRewriter(filterRedirect, filters) {
   await buildShareImage();
   // the photo copies, and the old filter values -> pages (for content the scripts draw)
   write('_img/manifest.js', `window.__IMG=${JSON.stringify(manifest)};\nwindow.__FILTERS=${JSON.stringify(filters)};\n`);
+  // height of each content photo per 1000 of width (blocks-render.js)
+  const heights = Object.fromEntries([...contentPhotos].filter(n => dims[n]).map(n => [n, Math.round(1000 * dims[n][1] / dims[n][0])]));
+  write('_img/dims.js', `window.__IMGH=${JSON.stringify(heights)};\n`);
+  log(`photo shapes: ${Object.keys(heights).length} of ${contentPhotos.size} content photos, ${Object.keys(shares).length} share photos`);
   await copyStatic();
 
   const api = (n) => require(path.join(ROOT, 'api', n + '.js'));
@@ -511,7 +583,7 @@ function addressRewriter(filterRedirect, filters) {
 
   write('_routes.json', JSON.stringify({ version: 1, include: ['/*'], exclude: ['/admin/*', '/_img/*', '/fonts/*', '/*.css', '/*.js', '/*.png', '/*.jpg', '/*.ico', '/*.svg', '/*.webp', '/*.xml', '/*.txt'] }));
   // (a font file that ever changes needs a new name: browsers keep these for a year)
-  write('_headers', ['/*', '  Strict-Transport-Security: max-age=63072000', '', '/admin/*', '  X-Robots-Tag: noindex, nofollow', '', '/_img/*.webp', '  Cache-Control: public, max-age=31536000, immutable', '', '/fonts/*.woff2', '  Cache-Control: public, max-age=31536000, immutable', ''].join('\n'));
+  write('_headers', ['/*', '  Strict-Transport-Security: max-age=63072000', '', '/admin/*', '  X-Robots-Tag: noindex, nofollow', '', '/_img/*.webp', '  Cache-Control: public, max-age=31536000, immutable', '', '/_img/*.jpg', '  Cache-Control: public, max-age=31536000, immutable', '','/fonts/*.woff2', '  Cache-Control: public, max-age=31536000, immutable', ''].join('\n'));
 
   const count = (dir) => fs.readdirSync(dir, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? count(path.join(dir, e.name)) : 1), 0);
   const total = count(OUT);

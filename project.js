@@ -196,7 +196,7 @@ function populate() {
   const displayName = pick(project, 'name', 'nameAr') || project.name;
   document.getElementById('projName').textContent = displayName;
   document.getElementById('crumbName').textContent = displayName;
-  document.getElementById('projLoc').innerHTML = `${pinSVG}${project.location || ''}`;
+  document.getElementById('projLoc').innerHTML = `${pinSVG}${window.biText(project.location || '')}`;
   document.getElementById('tagline').textContent = project.tagline || '';
   document.getElementById('badges').innerHTML = `
     <span class="dbadge dark">${project.category ? t(project.category) : ''}</span>
@@ -226,7 +226,7 @@ function populate() {
     ['Floors', st.floors],
     ['Unit size', st.area],
     ['City', projectCity() ? `<a class="dev-link" href="${projectCity().href}">${esc(projectCity().name)}</a>` : project.city],
-    ['Location', project.location],
+    ['Location', window.biText(project.location || '')],
   ];
   document.getElementById('factList').innerHTML = facts
     .filter(([, v]) => v)
@@ -414,7 +414,7 @@ function unitCardHTML(u) {
     </div>
     <div class="pcard-body">
       <h3>${pick(u, 'name', 'nameAr')}</h3>
-      <p class="pcard-loc">${pinSVG}${u.location || ''}</p>
+      <p class="pcard-loc">${pinSVG}${window.biText(u.location || '')}</p>
       <div class="pcard-foot"><span class="pcard-price">${window.formatPrice ? window.formatPrice(u.price) : (u.price || '')}</span><span class="arrow">${arrowSVG}</span></div>
     </div>
   </a>`;

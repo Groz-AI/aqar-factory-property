@@ -207,7 +207,7 @@ function populate() {
 
   document.getElementById('unitName').textContent = pick(unit, 'name', 'nameAr') || unit.name;
   document.getElementById('crumbName').textContent = pick(unit, 'name', 'nameAr') || unit.name;
-  document.getElementById('unitLoc').innerHTML = `${pinSVG}${unit.location || ''}`;
+  document.getElementById('unitLoc').innerHTML = `${pinSVG}${window.biText(unit.location || '')}`;
   document.getElementById('badges').innerHTML = `
     <span class="dbadge dark">${unit.type ? t(unit.type) : ''}</span>
     ${unit.badge ? `<span class="dbadge">${t(unit.badge)}</span>` : ''}`;
@@ -232,11 +232,14 @@ function populate() {
     ['Bedrooms', unit.beds],
     ['Bathrooms', unit.baths],
     ['Area', unit.area],
-    ['Location', unit.location]
+    ['Location', window.biText(unit.location || '')]
   ];
+  // the city row the server wrote stays until showCity() can draw it again (it may need the project)
+  const cityRow = document.getElementById('factCity');
   document.getElementById('factList').innerHTML = facts
     .filter(([, v]) => v)
     .map(([k, v]) => `<div><dt>${t(k)}</dt><dd>${v}</dd></div>`).join('');
+  if (cityRow) document.getElementById('factList').appendChild(cityRow);
 
   const galleryEl = document.getElementById('gallery');
   galleryEl.innerHTML = (unit.gallery || []).map((g, i) =>

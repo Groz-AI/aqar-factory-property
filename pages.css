@@ -389,6 +389,14 @@
 .blog-article :where(ul,ol):not(.blog-block-list) li::marker, .rich-content :where(ul,ol):not(.blog-block-list) li::marker{color:var(--sky)}
 .blog-article li:empty, .rich-content li:empty{display:none}
 
+/* photos in admin text keep their shape while loading (width and height come with the tag); one
+   added after the last site build holds a 4:3 space until it arrives */
+.blog-article img, .rich-content img{max-width:100%;height:auto}
+.blog-article img:not([width]), .rich-content img:not([width]){aspect-ratio:auto 4/3}
+/* the article's text arrives from the database: what follows it starts below the screen */
+.blog-article:empty{min-height:100vh}
+/* room for the WhatsApp / call buttons, which appear once the company numbers are known */
+.fact-card #sidebarContact{display:flow-root;min-height:80px}
 .blog-block-image{margin:2.2rem 0}
 .blog-block-image img{width:100%;border-radius:18px;display:block;box-shadow:var(--shadow-sm)}
 
