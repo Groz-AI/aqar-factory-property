@@ -22,10 +22,10 @@ const path = require('path');
 const vm = require('vm');
 const crypto = require('crypto');
 
-const ROOT = path.resolve(__dirname, '..');
+const { ROOT, SITE, SHARE_WIDTH, nameOf, ownFile, invoke, createFinisher } = require('./render.js');
+const { contentState } = require('./content.js');
+
 const OUT = path.join(ROOT, 'dist');
-const SITE = 'https://www.aqar-factory.com';
-const HOST = 'www.aqar-factory.com';
 const config = fs.readFileSync(path.join(ROOT, 'config.js'), 'utf8');
 const SUPA = config.match(/url:\s*"([^"]+)"/)[1];
 const KEY = config.match(/anonKey:\s*"([^"]+)"/)[1];
@@ -50,12 +50,8 @@ async function netFetch(url, opts) {
 }
 global.fetch = async (input, opts = {}) => {
   const url = String((input && input.url) || input);
-  const own = url.match(/^https:\/\/(?:www\.)?aqar-factory\.com(\/[^?#]*)?/);
-  if (own && !String(own[1] || '').startsWith('/api/')) {
-    const rel = decodeURIComponent(own[1] || '/').replace(/^\/ar(?=\/|$)/, '') || '/';
-    const file = path.join(ROOT, rel === '/' ? 'index.html' : rel);
-    return fs.existsSync(file) ? new Response(fs.readFileSync(file), { status: 200 }) : new Response('not found', { status: 404 });
-  }
+  const own = ownFile(url);
+  if (own) return own;
   if (!url.startsWith(SUPA) || (opts.method && opts.method !== 'GET')) return netFetch(url, opts);
   const id = url + JSON.stringify(opts.headers || {});
   if (!memo.has(id)) {
@@ -84,24 +80,6 @@ async function pool(items, n, fn) {
   await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const k = i++; await fn(items[k], k); } }));
 }
 
-/* ---------- run a Vercel handler and collect its answer ---------- */
-function invoke(handler, url, query) {
-  return new Promise((resolve, reject) => {
-    const headers = {};
-    const res = {
-      statusCode: 200,
-      setHeader(k, v) { headers[k.toLowerCase()] = v; return this; },
-      getHeader(k) { return headers[k.toLowerCase()]; },
-      status(c) { this.statusCode = c; return this; },
-      json(o) { this.end(JSON.stringify(o)); },
-      send(b) { this.end(b); },
-      end(b) { resolve({ status: this.statusCode, headers, body: b == null ? '' : String(b) }); }
-    };
-    const req = { method: 'GET', url, query: query || Object.fromEntries(new URL(url, SITE).searchParams), headers: { host: HOST, 'user-agent': 'build' }, socket: {} };
-    Promise.resolve(handler(req, res)).catch(reject);
-  });
-}
-
 /* ---------- files ---------- */
 function write(rel, data) {
   const file = path.join(OUT, rel);
@@ -112,11 +90,12 @@ const keyOf = (p) => crypto.createHash('sha1').update(p, 'utf8').digest('hex');
 const normalize = (p) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
 
 /* ---------- photos: resized copies made once, here ---------- */
-const manifest = {};
-const dims = {};     // photo -> [width, height] of its largest copy: pages reserve the space it will take
-const shares = {};   // photo -> [width, height] of its 1200-wide JPEG, the picture link previews show
-const SHARE_WIDTH = 1200;
-const nameOf = (u) => String(u || '').split('/').pop();
+// what the pages are finished with (cf/render.js); also saved for the live render service
+// manifest: photo -> copy widths. dims: photo -> [width, height] of its largest copy, so pages reserve
+// its space. shares: photo -> [width, height] of its 1200-wide JPEG, the picture link previews show
+const finishing = { manifest: {}, dims: {}, shares: {}, shareImage: false, filters: null, filterRedirect: null };
+const { manifest, dims, shares } = finishing;
+const { finishHtml } = createFinisher(finishing);
 // the photos placed inside admin content (their shapes are sent to the browser in _img/dims.js)
 const CONTENT_FIELDS = ['about_blocks', 'about_blocks_ar', 'description_blocks', 'description_blocks_ar', 'blocks', 'blocks_ar'];
 const contentPhotos = new Set();
@@ -268,93 +247,7 @@ async function buildImages() {
   });
   log(`photos: ${made} done (${reused} copies reused from the live site), ${failed} failed, ${late} with sizes left for a later build`);
 }
-// the same choice window.U (data.js) makes in the browser
-function shownImage(original, width) {
-  const m = original.match(/^https:\/\/pub-[a-z0-9]+\.r2\.dev\/([^?#]+)$/);
-  const have = m && manifest[m[1]];
-  if (!have) return original;
-  return `/_img/${m[1]}-${have.find(s => s >= width * 0.88) || have[have.length - 1]}.webp`;
-}
-const R2_PHOTO = /^https:\/\/pub-[a-z0-9]+\.r2\.dev\/([^?#"'\s]+)$/;
-// the same "sizes" values as window.SIZES in data.js
-const SIZES = { card: '(max-width: 700px) and (min-resolution: 2.5dppx) 60vw, (max-width: 700px) 85vw, (max-width: 1100px) 46vw, 31vw', half: '(max-width: 800px) 92vw, 46vw', hero: '(max-width: 700px) and (min-resolution: 2.5dppx) 70vw, 100vw', content: '(max-width: 800px) 92vw, 720px' };
-// width and height attributes for the copy shown, so the browser keeps its space while it loads
-function sizeOf(name, src) {
-  const d = dims[name];
-  const copy = Number((src.match(/-(\d+)\.webp$/) || [])[1]);
-  if (!d || !copy) return '';
-  const w = Math.min(copy, d[0]);
-  return ` width="${w}" height="${Math.round(d[1] * w / d[0])}"`;
-}
-// og:image / twitter:image: the 1200-wide copy on this site instead of the large original
-function finishShareTags(html) {
-  return html.replace(/<meta (property="og:image"|name="twitter:image") content="(https:\/\/pub-[a-z0-9]+\.r2\.dev\/[^"]+)"\s*\/?>/g, (tag, which, url) => {
-    const name = nameOf(url);
-    const s = shares[name];
-    if (!s) return tag;
-    const meta = `<meta ${which} content="${SITE}/_img/${name}-${SHARE_WIDTH}.jpg">`;
-    return which.includes('og:') ? `${meta}\n<meta property="og:image:width" content="${s[0]}">\n<meta property="og:image:height" content="${s[1]}">` : meta;
-  });
-}
-const srcsetOf = (name) => (manifest[name] && manifest[name].length > 1 ? manifest[name].map(s => `/_img/${name}-${s}.webp ${s}w`).join(', ') : '');
-
-// the photos written into the page by the server: the copies on this site's domain instead of the
-// large originals, with srcset so a phone gets a phone-sized one. Crawler pages and structured data
-// get full addresses. (Data inlined for the scripts and share images keep the original address.)
-function finishImages(html, crawler) {
-  const full = (u) => (u.startsWith('/') ? SITE + u : u);
-  let out = html.replace(/<img\b[^>]*>/g, (raw) => {
-    // data-dim marks a picture that gets width and height here ("content": inside admin text)
-    const marked = raw.match(/\sdata-dim(?:="([^"]*)")?/);
-    const tag = marked ? raw.replace(marked[0], '') : raw;
-    const found = tag.match(/\ssrc="([^"]*)"/);
-    if (!found) return tag;
-    let src = found[1];
-    const name = (src.match(R2_PHOTO) || [])[1] || (src.match(/^\/_img\/(.+)-\d+\.webp$/) || [])[1];
-    if (!name || !manifest[name]) return tag;
-    const kind = marked && marked[1] === 'content' ? 'content' : /class="[^"]*hero-slide/.test(tag) || /\swidth="1600"/.test(tag) ? 'hero' : /class="[^"]*city-card-img/.test(tag) ? 'half' : 'card';
-    if (R2_PHOTO.test(src)) src = shownImage(src, kind === 'hero' ? 1600 : kind === 'content' && !crawler ? 1200 : 960);
-    let next = tag.replace(found[0], () => ` src="${crawler ? full(src) : src}"`);
-    if (marked && !/\swidth=/.test(tag)) next = next.replace('<img', () => `<img${sizeOf(name, src)}`);
-    // crawler pages take srcset only on pictures whose size the stylesheet sets (the home page's hero
-    // and cards): on any other picture there, "sizes" would change how large it is drawn
-    const set = (!crawler || /class="[^"]*(hero-slide|pg-slide|city-card-img)/.test(tag)) && !/\ssrcset=/.test(tag) && srcsetOf(name);
-    if (set) next = next.replace('<img', () => `<img srcset="${crawler ? set.split(', ').map(full).join(', ') : set}" sizes="${SIZES[kind]}"`);
-    return next;
-  });
-  out = out.replace(/url\((['"]?|&#39;)(https:\/\/pub-[a-z0-9]+\.r2\.dev\/[^'")&]+)(\1)\)/g, (m, q, u) => `url(${q}${shownImage(u, 960)}${q})`);
-  out = out.replace(/(<script type="application\/ld\+json"[^>]*>)([\s\S]*?)(<\/script>)/g,
-    (m, open, body, close) => open + body.replace(/https:\/\/pub-[a-z0-9]+\.r2\.dev\/[^"\\\s]+/g, (u) => full(shownImage(u, 1600))) + close);
-  // the first hero photo starts loading with the page itself, before any script
-  const hero = out.match(/<img\b[^>]*class="hero-slide active"[^>]*>/);
-  if (hero) {
-    const src = (hero[0].match(/\ssrc="([^"]*)"/) || [])[1];
-    const set = (hero[0].match(/\ssrcset="([^"]*)"/) || [])[1];
-    if (src) out = out.replace(/<meta name="viewport"[^>]*>/, (m) => `${m}\n<link rel="preload" as="image" fetchpriority="high" href="${src}"${set ? ` imagesrcset="${set}" imagesizes="${SIZES.hero}"` : ''}>`);
-  }
-  return out;
-}
-// pages that ask for it start loading their text font together with the page, so lines do not re-wrap
-// later: "preload-arabic-fonts" (the blog) on the Arabic page only, "preload-fonts" (the project, unit
-// and article pages) in either language
-const preloadFonts = (...names) => names.map(n => `<link rel="preload" as="font" type="font/woff2" href="/fonts/${n}.woff2" crossorigin>`).join('\n');
-const withFonts = (html) => (/<html lang="ar"/.test(html)
-  ? html.replace(/<meta name="preload-(?:arabic-)?fonts">/, () => preloadFonts('cairo-arabic', 'cairo-latin'))
-  : html.replace('<meta name="preload-fonts">', () => preloadFonts('hanken-grotesk-latin')));
-function finishHtml(html, crawler = false) {
-  const resolved = html
-    // server-built addresses of Vercel's resizer -> the copy made above (or the original)
-    .replace(/\/api\/img\?u=([^"'&\s)]+)(?:&amp;|&)w=(\d+)/g, (m, u, w) => shownImage(decodeURIComponent(u), Number(w)));
-  return withFonts(withShareImage(finishShareTags(finishImages(withNewAddresses(resolved), crawler))))
-    .replace(/<script src="data\.js"><\/script>/, '<script src="/_img/manifest.js"></script>\n<script src="data.js"></script>')
-    // pages that draw admin content need the shapes of its photos
-    .replace(/<script src="blocks-render\.js"><\/script>/, '<script src="/_img/dims.js"></script>\n<script src="blocks-render.js"></script>')
-    // lists inlined at build time are only for the first paint: store.js fetches the current ones
-    .replace(/<script src="store\.js"><\/script>/, (m) => (html.includes('window.__PRELOAD=') ? '<script>window.__PRELOAD_STATIC=1;</script>\n' : '') + m);
-}
-
 /* ---------- the share picture for pages without one: the logo on white, 1200x630 ---------- */
-let shareImage = false;
 async function buildShareImage() {
   try {
     const block = (await rows('content_blocks', 'select=value&key=eq.company'))[0];
@@ -368,16 +261,9 @@ async function buildShareImage() {
     const out = await sharp({ create: { width: 1200, height: 630, channels: 3, background: '#ffffff' } })
       .composite([{ input: mark, gravity: 'centre' }, { input: bar, left: 0, top: 616 }]).jpeg({ quality: 86 }).toBuffer();
     write('og-default.jpg', out);
-    shareImage = true;
+    finishing.shareImage = true;
   } catch (e) { log('share picture not made: ' + e.message); }
 }
-function withShareImage(html) {
-  if (!shareImage || /property="og:image"/.test(html) || !html.includes('</head>')) return html;
-  const src = `${SITE}/og-default.jpg`;
-  return html.replace(/<meta name="twitter:card" content="summary">/, '<meta name="twitter:card" content="summary_large_image">')
-    .replace('</head>', () => `<meta property="og:image" content="${src}">\n<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n<meta name="twitter:image" content="${src}">\n</head>`);
-}
-
 /* ---------- static files ---------- */
 async function copyStatic() {
   const esbuild = require('esbuild');
@@ -419,23 +305,15 @@ function filterPages(SchemaHelpers, cities, developers, projects) {
   if (fifth) for (const k of ['new cairo', 'القاهرة الجديدة']) if (!maps.city[k]) maps.city[k] = fifth;
   return maps;
 }
-// links typed in the admin in the old filter form are written as the page's own address
-// (set up in main, once the cities and developers are known)
-let withNewAddresses = (html) => html;
-function addressRewriter(filterRedirect, filters) {
-  return (html) => html.replace(/(<a\b[^>]*?\shref=")([^"]*projects\.html\?[^"]*)(")/g, (all, before, href, after) => {
-    let url;
-    try { url = new URL(href.replace(/&amp;/g, '&'), SITE + '/'); } catch (_) { return all; }
-    if (url.hostname.replace(/^www\./, '') !== HOST.replace(/^www\./, '')) return all;
-    const to = filterRedirect(url.pathname, url.searchParams, filters);
-    return to ? before + (/^https?:/.test(href) ? SITE : '') + to.replace(/&/g, '&amp;') + url.hash + after : all;
-  });
-}
 
 /* ---------- main ---------- */
 (async () => {
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OUT, { recursive: true });
+
+  // pages show the content as it is from this moment on: anything saved later is newer than the build
+  const builtAt = new Date(started).toISOString();
+  const state = await contentState(SUPA, KEY, netFetch).catch((e) => { log('content state not read:', e.message); return { counts: {}, newest: '' }; });
 
   const [projects, units, posts, cities, developers] = await Promise.all([
     rows('projects', 'select=slug,slug_ar&published=eq.true'), rows('units', 'select=slug,slug_ar&published=eq.true'),
@@ -451,7 +329,7 @@ function addressRewriter(filterRedirect, filters) {
   const SchemaHelpers = require(path.join(ROOT, 'schema-helpers.js'));
   const filters = filterPages(SchemaHelpers, cities, developers, allProjects);
   const { filterRedirect } = await import(require('url').pathToFileURL(path.join(__dirname, 'shared.mjs')).href);
-  withNewAddresses = addressRewriter(filterRedirect, filters);
+  Object.assign(finishing, { filters, filterRedirect });
 
   await buildImages();
   await buildShareImage();
@@ -461,6 +339,8 @@ function addressRewriter(filterRedirect, filters) {
   const heights = Object.fromEntries([...contentPhotos].filter(n => dims[n]).map(n => [n, Math.round(1000 * dims[n][1] / dims[n][0])]));
   write('_img/dims.js', `window.__IMGH=${JSON.stringify(heights)};\n`);
   log(`photo shapes: ${Object.keys(heights).length} of ${contentPhotos.size} content photos, ${Object.keys(shares).length} share photos`);
+  // for the live render service (cf/serve.js): what this build knows, and the content it was made from
+  write('_img/render-data.json', JSON.stringify({ builtAt, commit: process.env.CF_PAGES_COMMIT_SHA || '', content: state, manifest, dims, shares, shareImage: finishing.shareImage, filters }));
   await copyStatic();
 
   const api = (n) => require(path.join(ROOT, 'api', n + '.js'));
@@ -579,7 +459,7 @@ function addressRewriter(filterRedirect, filters) {
 
   const notFound = (ar) => `<!DOCTYPE html><html lang="${ar ? 'ar' : 'en'}"${ar ? ' dir="rtl"' : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${ar ? 'الصفحة غير موجودة' : 'Page not found'}</title></head><body style="font-family:sans-serif;text-align:center;padding:60px 20px"><h1>${ar ? 'الصفحة غير موجودة' : 'Page not found'}</h1><p><a href="${ar ? '/ar' : '/'}">Aqar Factory</a></p></body></html>`;
   write('404.html', notFound(false));
-  fs.writeFileSync(path.join(ROOT, 'cf', 'generated.json'), JSON.stringify({ supabase: { url: SUPA, key: KEY }, redirects, permanent, filters, notFound: { en: notFound(false), ar: notFound(true) } }));
+  fs.writeFileSync(path.join(ROOT, 'cf', 'generated.json'), JSON.stringify({ builtAt, supabase: { url: SUPA, key: KEY }, redirects, permanent, filters, notFound: { en: notFound(false), ar: notFound(true) } }));
 
   write('_routes.json', JSON.stringify({ version: 1, include: ['/*'], exclude: ['/admin/*', '/_img/*', '/fonts/*', '/*.css', '/*.js', '/*.png', '/*.jpg', '/*.ico', '/*.svg', '/*.webp', '/*.xml', '/*.txt'] }));
   // (a font file that ever changes needs a new name: browsers keep these for a year)

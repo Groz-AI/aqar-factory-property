@@ -1,16 +1,21 @@
 /* ============================================================
    AQAR FACTORY — Cloudflare Pages router
    ------------------------------------------------------------
-   Every page is built in advance (cf/build.js), so this function only
-   picks which file to send: the visitor version or the crawler version,
-   a redirect, or — for something created after the last build — the page
-   template, which loads the item from the database in the browser.
-   It does no rendering, so it stays far below the 10 ms CPU limit.
-   Static files (css, js, images, sitemap, admin) never reach it
-   (see _routes.json written by the build).
+   Every page is built in advance (cf/build.js), so this function mostly
+   picks which file to send: the visitor version or the crawler version, or
+   a redirect. For a project, unit, article, city, developer or market
+   update it first asks the database (cf/fresh.mjs): gone → 404, changed or
+   new since the build → drawn now by the render service (cf/serve.js),
+   otherwise the built file. It does no drawing itself, so it stays far
+   below the 10 ms CPU limit. Static files (css, js, images, sitemap, admin)
+   never reach it (see _routes.json written by the build).
+
+   Every page says when the site was built (x-build-time); item pages also
+   say where they came from (x-page-source: built, live, outdated, template).
    ============================================================ */
 import gen from '../cf/generated.json';
 import { isBot, normalizePath, pageKey, oldQueryRedirect, filterRedirect } from '../cf/shared.mjs';
+import { itemOf, lookup, drawLive } from '../cf/fresh.mjs';
 
 const redirect = (url, to, status = 301) => Response.redirect(new URL(to, url.origin).toString(), status);
 
@@ -35,20 +40,6 @@ async function asset(env, url, path) {
   }
 }
 
-// published rows only (waiting for the database costs no CPU time)
-async function rows(query) {
-  const r = await fetch(`${gen.supabase.url}/rest/v1/${query}`,
-    { headers: { apikey: gen.supabase.key, Authorization: `Bearer ${gen.supabase.key}` } });
-  if (!r.ok) throw new Error(query.split('?')[0] + ' ' + r.status);
-  return r.json();
-}
-
-// is there a published row with this address?
-async function exists(table, columns, value) {
-  const filter = columns.map(c => `${c}.eq."${value.replace(/["\\]/g, '')}"`).join(',');
-  return (await rows(`${table}?select=id&published=eq.true&or=(${encodeURIComponent(filter)})&limit=1`)).length > 0;
-}
-
 const unavailable = () => new Response('temporarily unavailable', { status: 503, headers: { 'Retry-After': '300', 'Cache-Control': 'no-store' } });
 
 export async function onRequest(context) {
@@ -57,7 +48,50 @@ export async function onRequest(context) {
   // browsers keep using https for this site, as on the previous host
   const out = new Response(res.body, res);
   out.headers.set('Strict-Transport-Security', 'max-age=63072000');
+  if (/^text\/html/.test(out.headers.get('Content-Type') || '')) out.headers.set('x-build-time', gen.builtAt);
   return out;
+}
+
+// a project / unit / article / city / developer / market update page: the database decides first
+async function itemPage(context, url, item, extra) {
+  const { request, env } = context;
+  const { path, ar, kind } = item;
+  const from = (source, more) => ({ ...extra, ...more, 'x-page-source': source });
+  const missing = () => html(ar ? gen.notFound.ar : gen.notFound.en, 404, from('database'));
+  const row = await lookup(context, { url: env.DB_URL || gen.supabase.url, key: gen.supabase.key }, item);
+  // not published (or never existed): gone, even if a built copy of it is still stored somewhere
+  if (row && !row.published) return row.movedTo ? redirect(url, row.movedTo + url.search) : missing();
+
+  const bot = isBot(request.headers);
+  const key = await pageKey(path);
+  const stored = (bot && await asset(env, url, '/_b/' + key)) || await asset(env, url, '/_p/' + key);
+  // saved after the build started (two minutes of slack for the clocks)
+  const changed = !!row && Date.parse(row.stamp) > Date.parse(gen.builtAt) - 120000;
+  if (stored && !changed) return html(stored.body, 200, from('built'));
+
+  if (row) {
+    const live = await drawLive(context, path, bot ? 'bot' : 'visitor', `${row.stamp} ${gen.builtAt}`);
+    if (live && live.status === 200) return html(live.body, 200, from('live'));
+    if (live && live.status === 301) { const to = new URL(live.to, url.origin); return redirect(url, to.pathname + to.search); }
+    if (live) return missing();
+  }
+  // the render service is away (or not set up): the stored copy, if there is one
+  if (stored) return html(stored.body, 200, from(changed ? 'outdated' : 'built'));
+
+  // new since the last build, with no way to draw it
+  if (!row) return unavailable();   // not even known to exist: try again shortly
+  // with a render service, a crawler is asked to come back rather than be given an empty page
+  if (env.RENDER_URL && bot) return unavailable();
+  if (kind === 'project' || kind === 'unit' || kind === 'blog') {
+    const template = await asset(env, url, '/_t/' + (ar ? 'ar-' : '') + kind);
+    return template ? html(template.body, 200, from('template', { 'X-Robots-Tag': 'noindex' })) : missing();
+  }
+  if (kind === 'market_update') return redirect(url, (ar ? '/ar' : '') + '/market_update', 302);
+  const entity = await fetch(`${env.DB_URL || gen.supabase.url}/rest/v1/${kind === 'city' ? 'cities' : 'developers'}?select=name&published=eq.true&slug=eq.${encodeURIComponent(item.slug)}&limit=1`,
+    { headers: { apikey: gen.supabase.key, Authorization: `Bearer ${gen.supabase.key}` } });
+  if (!entity.ok) return unavailable();
+  const found = (await entity.json())[0];
+  return found ? redirect(url, `${ar ? '/ar' : ''}/projects.html?${kind}=${encodeURIComponent(found.name)}`, 302) : missing();
 }
 
 async function route(context) {
@@ -88,6 +122,9 @@ async function route(context) {
   const ar = path === '/ar' || path.startsWith('/ar/');
   // the page templates are not addresses of their own
   if (/^(?:\/ar)?\/(project|unit|blog-post|market-update)$/.test(path)) return html(ar ? gen.notFound.ar : gen.notFound.en, 404);
+  const item = itemOf(path);
+  if (item) return itemPage(context, url, item, extra);
+
   const key = await pageKey(path);
   if (isBot(request.headers)) {
     const b = await asset(env, url, '/_b/' + key);
@@ -95,32 +132,6 @@ async function route(context) {
   }
   const p = await asset(env, url, '/_p/' + key);
   if (p) return html(p.body, 200, extra);
-
-  // ---- not built yet (created after the last build) ----
-  let m = path.match(/^(?:\/ar)?\/(project|unit|blog)\/([^/]+)$/);
-  if (m) {
-    const [, kind, slug] = m;
-    const found = kind === 'blog' ? await exists('blog_posts', ['slug'], slug)
-      : await exists(kind + 's', ['slug', 'slug_ar'], slug);
-    if (found) {
-      const t = await asset(env, url, '/_t/' + (ar ? 'ar-' : '') + kind);
-      if (t) return html(t.body, 200, { 'X-Robots-Tag': 'noindex' });
-    }
-    return html(ar ? gen.notFound.ar : gen.notFound.en, 404);
-  }
-  m = path.match(/^(?:\/ar)?\/(city|developer)\/([^/]+)$/);
-  if (m) {
-    const table = m[1] === 'city' ? 'cities' : 'developers';
-    const found = await rows(`${table}?select=name&published=eq.true&slug=eq.${encodeURIComponent(m[2])}&limit=1`);
-    if (found[0]) return redirect(url, `${ar ? '/ar' : ''}/projects.html?${m[1]}=${encodeURIComponent(found[0].name)}`, 302);
-    return html(ar ? gen.notFound.ar : gen.notFound.en, 404);
-  }
-  m = path.match(/^(?:\/ar)?\/market_update\/([^/]+)$/);
-  if (m) {
-    // the database only shows published updates to visitors
-    if ((await rows(`market_updates?select=id&slug=eq.${encodeURIComponent(m[1])}&limit=1`)).length) return redirect(url, (ar ? '/ar' : '') + '/market_update', 302);
-    return html(ar ? gen.notFound.ar : gen.notFound.en, 404);
-  }
 
   // a plain .html file (Pages itself would answer it with a redirect to the address without .html)
   if (path.endsWith('.html')) {

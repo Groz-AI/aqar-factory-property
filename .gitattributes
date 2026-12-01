@@ -1,0 +1,2 @@
+# run on the Linux server: keep Unix line endings
+cf/server/*.sh text eol=lf
