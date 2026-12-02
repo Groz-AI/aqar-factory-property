@@ -1,5 +1,7 @@
-# Rebuilds the Cloudflare site so pages for new / edited items reach search engines.
-# Visitors already see current lists (loaded from the database); this refreshes the pre-built pages.
+# A daily safety rebuild of the Cloudflare site. Changed pages already reach visitors and search engines
+# within a minute (the router draws them from the database), and the render service on the server asks for
+# a full rebuild by itself when content changed (cf/serve.js, at most every 2 hours). This only makes sure
+# the pre-built pages and the sitemap never stay old if that service is down.
 # Setup: Cloudflare Pages -> Settings -> Builds -> Add deploy hook, then in GitHub
 # Settings -> Secrets and variables -> Actions add the secret CF_DEPLOY_HOOK with that address.
 # (Scheduled runs only happen from the default branch.)
@@ -7,7 +9,7 @@ name: Rebuild Cloudflare site
 
 on:
   schedule:
-    - cron: "17 */6 * * *"   # every 6 hours (120 builds a month; the free plan allows 500)
+    - cron: "17 3 * * *"   # once a day (the free plan allows 500 builds a month; the server uses up to 12 a day)
   workflow_dispatch:          # "Run workflow" in the Actions tab publishes right away
 
 jobs:
