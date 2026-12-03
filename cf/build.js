@@ -456,6 +456,18 @@ function filterPages(SchemaHelpers, cities, developers, projects) {
     redirects['/' + from] = encodeURI(to);
     redirects['/ar/' + from] = encodeURI('/ar' + to);
   });
+  // an address that leads somewhere else is not offered to search engines in the sitemap
+  const sitemap = fs.readFileSync(path.join(OUT, 'sitemap.xml'), 'utf8');
+  let dropped = 0;
+  const kept = sitemap.replace(/<url>[\s\S]*?<\/url>\s*/g, (block) => {
+    const loc = (block.match(/<loc>([^<]+)<\/loc>/) || [])[1];
+    let at = '';
+    try { at = decodeURIComponent(new URL(loc).pathname); } catch (_) { return block; }
+    if (!Object.prototype.hasOwnProperty.call(redirects, at)) return block;
+    dropped++;
+    return '';
+  });
+  if (dropped) { write('sitemap.xml', kept); log(`sitemap: ${dropped} addresses that redirect were left out`); }
 
   const notFound = (ar) => `<!DOCTYPE html><html lang="${ar ? 'ar' : 'en'}"${ar ? ' dir="rtl"' : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${ar ? 'الصفحة غير موجودة' : 'Page not found'}</title></head><body style="font-family:sans-serif;text-align:center;padding:60px 20px"><h1>${ar ? 'الصفحة غير موجودة' : 'Page not found'}</h1><p><a href="${ar ? '/ar' : '/'}">Aqar Factory</a></p></body></html>`;
   write('404.html', notFound(false));

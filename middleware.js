@@ -289,6 +289,10 @@ export default async function middleware(request) {
     // unlike renames that happened after today's deploy, which the table
     // already caught automatically on their own)
     'project/apartments-for-sale-jazeel-residence-new-obour': '/project/jazeel-residence-compound-new-obour-city',
+    // the same company was in the admin twice (WATER WAY and The Waterway Developments, with the same
+    // text); the content team keeps The Waterway Developments (decided 2026-12-03), so the other
+    // developer's page leads to it for good, in both languages
+    'developer/water-way': '/developer/the-waterway-developments',
     // found via a live GSC "different canonical" export — old AR slug had
     // both a typo (كمبورد vs كمبوند) and the wrong area name (الشروق/Shorouk
     // vs العبور/Obour). The fixed-AR-slug target above was itself confirmed
