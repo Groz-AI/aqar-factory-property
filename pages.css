@@ -473,9 +473,13 @@
   .gallery-grid figure:nth-child(4){grid-column:auto}
 }
 @media(max-width:760px){
-  .filter-toolbar{top:64px}
+  /* on a phone the bar is five rows tall: it scrolls away with the page instead of covering a third of the screen */
+  .filter-toolbar{position:static}
   .toolbar-inner{align-items:stretch}
-  .filter-group{flex-wrap:wrap}
+  /* the category chips take a row of their own (they scroll sideways): next to the city list and the count
+     they were squeezed to a sliver, with the first chip cut off at the edge */
+  .toolbar-sub .filter-group{flex:1 1 100%;flex-wrap:wrap}
+  .toolbar-sub .cat-chips{flex:1 1 100%;min-width:0}
   .projects-grid{grid-template-columns:1fr}
   .blog-grid{grid-template-columns:1fr}
   .amenity-grid{grid-template-columns:1fr}
