@@ -692,7 +692,10 @@ function wireReveals() {
       }).catch(() => {});
     }
     applyContent(content);
-    if (window.smartSearch) window.smartSearch.setData(cities || [], allProjects, allUnits, devs || []);
+    // rows that came as a few facts have no name yet: the search starts from the whole rows, and
+    // takes the complete lists (refreshData above) as soon as they are in
+    const named = (rows) => (window.__PRELOAD_PARTIAL ? rows.filter(r => r.name) : rows);
+    if (window.smartSearch) window.smartSearch.setData(cities || [], named(allProjects), named(allUnits), devs || []);
     initHeroTyping();
     renderHomePicks();
     renderUnitChips();
