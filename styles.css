@@ -258,6 +258,32 @@ em{font-style:normal}
 }
 @media(prefers-reduced-motion:reduce){.wa-header-glow{animation:none}}
 
+/* "Ask about a unit or project": the same button in WhatsApp green, next to the quote button. Labelled on
+   wide screens; below 1240px (and on phones, where the header is tight) it is the icon alone, and its
+   aria-label keeps the name. */
+.wa-inquiry-btn{background:#25D366;box-shadow:0 10px 24px -12px rgba(37,211,102,.6)}
+.wa-inquiry-btn:hover{background:#1fb958;box-shadow:0 14px 30px -12px rgba(37,211,102,.7)}
+@media(max-width:1559px){.wa-inquiry-btn{padding:.7em .8em}.wa-inquiry-btn span{display:none}}
+@media(max-width:480px){.wa-inquiry-btn{padding:.6em .7em}.wa-inquiry-btn svg{display:block !important}}
+/* narrow phones: with the extra button the header would run past the screen, so the quote button drops its
+   icon and tightens up (its label stays) */
+@media(max-width:400px){
+  .wa-header-btn:not(.wa-inquiry-btn){padding:.5em .6em;font-size:.72rem}
+  .wa-header-btn:not(.wa-inquiry-btn) svg{display:none}
+  .wa-inquiry-btn{padding:.5em .5em}
+  .header-actions{gap:.3rem}
+}
+@media(max-width:340px){
+  .wa-header-btn:not(.wa-inquiry-btn){padding:.5em .45em;font-size:.66rem}
+  .wa-inquiry-btn{padding:.5em .4em}
+  .wa-inquiry-btn svg{width:14px;height:14px}
+  .site-header .brand--logo-only .brand-mark{width:42px;height:42px}
+  .site-header .brand--logo-only .brand-mark svg,.site-header .brand--logo-only .brand-mark img{width:42px;height:42px}
+  .nav-toggle{padding:4px}
+  .header-inner{gap:.3rem}
+  .header-actions{gap:.2rem}
+}
+
 /* "تابع مشروعك" / Track Your Project — secondary header button next to the
    primary price-quote CTA: a frosted pill over the hero photo, a soft brand
    tint once the header turns white. Icon-only on small screens (its

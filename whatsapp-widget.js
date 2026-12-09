@@ -187,6 +187,59 @@
   });
   window.waFab = { setMessage(msg) { if (msg) fabMessage = msg; } };
 
+  // ---------- "ask about a unit or project" — a green header button next to the quote button ----------
+  // Opens a small form for the name of the unit or project; sending it opens WhatsApp directly, with
+  // one fixed sentence (in the page's language) that carries the typed name. Shown once a WhatsApp
+  // number is known.
+  const inquiryBtn = document.getElementById('waInquiryBtn');
+  if (inquiryBtn) {
+    const imodal = document.createElement('div');
+    imodal.className = 'wa-modal';
+    imodal.id = 'waInquiryModal';
+    imodal.setAttribute('role', 'dialog');
+    imodal.setAttribute('aria-modal', 'true');
+    imodal.setAttribute('aria-label', t('Ask about a unit or project'));
+    imodal.innerHTML = `
+      <div class="wa-modal-backdrop"></div>
+      <div class="wa-modal-card">
+        <button type="button" class="wa-modal-close" aria-label="${t('Close')}">${closeSVG}</button>
+        <div class="wa-modal-head">
+          <span class="wa-modal-icon" aria-hidden="true">${waIconSVG}</span>
+          <div><b>${t('Ask about a unit or project')}</b><small>${t('Write its name and we will continue on WhatsApp')}</small></div>
+        </div>
+        <form id="waInquiryForm">
+          <label class="wa-field">
+            <span>${t('Name of the unit or project')}</span>
+            <input type="text" id="waInquiryName" required maxlength="150" autocomplete="off" placeholder="${t('For example: Waterway North Coast')}">
+          </label>
+          <button type="submit" class="wa-submit">${waIconSVG}<span>${t('Continue on WhatsApp')}</span></button>
+        </form>
+      </div>`;
+    document.body.appendChild(imodal);
+    const iForm = imodal.querySelector('#waInquiryForm');
+    const iInput = imodal.querySelector('#waInquiryName');
+    const openInquiry = () => {
+      imodal.classList.add('open');
+      document.body.style.overflow = 'hidden';
+      setTimeout(() => iInput.focus(), 250);
+    };
+    const closeInquiry = () => { imodal.classList.remove('open'); document.body.style.overflow = ''; };
+    inquiryBtn.addEventListener('click', openInquiry);
+    imodal.querySelector('.wa-modal-backdrop').addEventListener('click', closeInquiry);
+    imodal.querySelector('.wa-modal-close').addEventListener('click', closeInquiry);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && imodal.classList.contains('open')) closeInquiry(); });
+    iForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = iInput.value.replace(/\s+/g, ' ').trim();
+      if (!waNumber || !name) return;
+      const text = t('Hello, I would like to ask about "{name}" listed on the Aqar Factory website.').replace('{name}', name);
+      window.open(`https://wa.me/${waNumber}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+      closeInquiry();
+      iForm.reset();
+    });
+    window.waInquiryShow = () => { if (waNumber) inquiryBtn.style.display = ''; };
+  }
+
   // resolve WhatsApp + call numbers from the editable company profile; the
   // header button and floating button stay hidden if no WhatsApp number is
   // configured (the header button also needs at least a call number)
@@ -198,6 +251,7 @@
       callNumber = String(c.phone || c.phoneSecondary || '').replace(/[^\d+]/g, '');
       if (waNumber || callNumber) { btn.style.display = ''; paintModal(); }
       fab.hidden = !waNumber;
+      if (window.waInquiryShow) window.waInquiryShow();
     } catch (_) { /* keep hidden on failure */ }
   })();
 })();

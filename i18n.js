@@ -456,6 +456,12 @@
 
     // ---------- header contact popup (WhatsApp / Call) ----------
     'Get a Price Quote': 'احصل على عرض سعر',
+    // header "ask about a unit or project" button (WhatsApp, with the name the visitor types)
+    'Ask about a unit or project': 'استفسر عن وحدة أو مشروع',
+    'Write its name and we will continue on WhatsApp': 'اكتب اسمه وسنكمل معك على واتساب',
+    'Name of the unit or project': 'اسم الوحدة أو المشروع',
+    'For example: Waterway North Coast': 'مثال: ووتر واي الساحل الشمالي',
+    'Hello, I would like to ask about "{name}" listed on the Aqar Factory website.': 'مرحبًا، أود الاستفسار عن «{name}» الموجود على موقع Aqar Factory.',
     "Choose how you'd like to reach us": 'اختر الطريقة التي تفضلها للتواصل معنا',
     'Contact us': 'تواصل معنا',
     'WhatsApp': 'واتساب',
