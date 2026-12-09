@@ -669,6 +669,8 @@
 .city-row-body .view-all{align-self:flex-start;margin-top:6px}
 @media (max-width:980px){.city-rows{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:620px){.city-rows{grid-template-columns:1fr}}
+/* until the script draws the rows the page would be short, and the footer would jump down when they arrive */
+.city-rows:empty{min-height:130vh}
 
 /* ---------- city / developer intro above the projects list ---------- */
 .listing-wrap{display:block}

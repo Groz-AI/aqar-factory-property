@@ -143,9 +143,12 @@ async function buildImages() {
   for (const r of await optional(rows('content_blocks', 'select=*'))) if (r.key === 'hero') collectImages('content_blocks', (r.value && r.value.images) || [], 'images', large);
   // (the call-to-action photo at the foot of the home page sits under a tint too)
   for (const m of fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').matchAll(/class="cta-img" style="background-image:url\('\/api\/img\?u=([^&']+)/g)) large.set(decodeURIComponent(m[1]), null);
-  // (and the blog's banner photo, for the phone copy blog.html asks for)
-  for (const m of fs.readFileSync(path.join(ROOT, 'blog.html'), 'utf8').matchAll(/--bg-phone:url\('\/api\/img\?u=([^&']+)/g)) {
-    const u = decodeURIComponent(m[1]);
+  // (and the banner photos of the pages that name a phone copy in --bg-phone, and the market updates' own banner)
+  const banners = ['about', 'blog', 'cities', 'contact', 'developers', 'privacy', 'projects', 'terms', 'units'].flatMap(n =>
+    [...fs.readFileSync(path.join(ROOT, n + '.html'), 'utf8').matchAll(/--bg-phone:url\('\/api\/img\?u=([^&']+)/g)].map(m => decodeURIComponent(m[1])));
+  const marketBanner = (fs.readFileSync(path.join(ROOT, 'api', 'market-update.js'), 'utf8').match(/const BANNER = '([^']+)'/) || [])[1];
+  if (marketBanner) banners.push(marketBanner);
+  for (const u of banners) {
     large.set(u, null);
     if (!found.has(u)) found.set(u, new Set([960, 1600]));
   }

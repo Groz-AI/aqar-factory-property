@@ -224,10 +224,15 @@ function render(){
    active filter; any other state puts the default banner back */
 const heroEl = document.querySelector('.subpage-hero');
 const DEFAULT_HERO_BG = heroEl ? heroEl.style.getPropertyValue('--bg') : '';
+const DEFAULT_HERO_PHONE = heroEl ? heroEl.style.getPropertyValue('--bg-phone') : '';
 function renderHero(){
   if (!heroEl) return;
   const row = state.city !== 'all' ? CITIES.find(c => c.name === state.city) : null;
   heroEl.style.setProperty('--bg', row && row.image ? `url('${U(row.image, 1700)}')` : DEFAULT_HERO_BG);
+  // phones show the lighter copy (pages.css): a city's own photo replaces the default one there too
+  if (row && row.image) heroEl.style.setProperty('--bg-phone', `url('${U(row.image, 961)}')`);
+  else if (DEFAULT_HERO_PHONE) heroEl.style.setProperty('--bg-phone', DEFAULT_HERO_PHONE);
+  else heroEl.style.removeProperty('--bg-phone');
 }
 
 /* the city's / developer's own paragraph (written in the admin), shown above

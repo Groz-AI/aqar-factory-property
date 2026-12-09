@@ -208,7 +208,11 @@
   // page view (~5 MB); the detail pages still fetch the full row (fetchOne).
   const LIST_COLS = {
     projects: 'id,slug,slug_ar,name,name_ar,category,city,location,country,year,status,tagline,cover,about,developer,developer_id,developer_logo,price,units,floors,area,handover,price_value,area_value,is_rental,lat,lng,gallery,sort_order,published,city_id,unit_types,consultants,is_featured,ready_to_move',
-    units: 'id,slug,slug_ar,name,name_ar,type,badge,price,price_value,beds,baths,area,area_value,location,description,cover,gallery,project_id,city_id,lat,lng,sort_order,published,developer_id,developer,is_featured,ready_to_move'
+    units: 'id,slug,slug_ar,name,name_ar,type,badge,price,price_value,beds,baths,area,area_value,location,description,cover,gallery,project_id,city_id,lat,lng,sort_order,published,developer_id,developer,is_featured,ready_to_move',
+    // without their long texts (api/preload.js sends the same columns): developers alone were ~430 KB of
+    // Arabic text that no list draws; projects.js fetches the full row of the one city / developer it shows
+    cities: 'id,slug,name,name_ar,image,size,country,sort_order,published,created_at,updated_at',
+    developers: 'id,slug,name,name_ar,logo,sort_order,published'
   };
 
   // Short per-tab cache so moving between pages doesn't re-download the same

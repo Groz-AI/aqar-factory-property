@@ -154,6 +154,16 @@ module.exports = async function handler(req, res) {
     .replace(/<title[^>]*>[^<]*<\/title>/, () => `<title>${esc(title)}</title>`)
     .replace(/<meta name="description"[^>]*>/, () => `<meta name="description" content="${esc(description)}">`)
     .replace('</head>', () => head);
+  // a city's own photo is the banner from the first paint (projects.js renderHero draws it too, later),
+  // so the picture the visitor waits for is the one that stays
+  if (kind === 'city' && ent.image) {
+    const shownPhoto = (w) => {
+      const ref = String(ent.image);
+      if (/^https:\/\/pub-[a-z0-9]+\.r2\.dev\//.test(ref)) return `/api/img?u=${encodeURIComponent(ref)}&w=${w}`;
+      return /^https?:\/\//.test(ref) ? ref : `https://images.unsplash.com/photo-${ref}?auto=format&fit=crop&w=${w}&q=80`;
+    };
+    page = page.replace(/(<section class="subpage-hero" style=")[^"]*(")/, (m, a, b) => `${a}--bg:url('${esc(shownPhoto(1600))}');--bg-phone:url('${esc(shownPhoto(961))}')${b}`);
+  }
   // heading: the name is already in the HTML (data-i18n-html is dropped so
   // i18n.js leaves this heading alone)
   page = page.replace(/<h1 data-i18n-html="projects.hero.title">[\s\S]*?<\/h1>/, () => `<h1>${h1Html}</h1>`);
@@ -164,9 +174,31 @@ module.exports = async function handler(req, res) {
   const links = `<ul style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">${mine.map(p => `<li><a href="${esc(projPath(p))}">${esc(projName(p))}</a></li>`).join('')}</ul>`;
   page = page.replace(/(<div class="projects-grid" id="projectsGrid">)/, (m) => m + links);
 
-  const json = JSON.stringify({ projects, cities, developers, categories }).split('<').join('\\u003c');
+  // The page needs full rows only for what it draws first: this city's / developer's own text and
+  // its first batch of cards (BATCH = 24 in projects.js). Every other city / developer comes in without
+  // its long text (projects.js asks for it the first time one is chosen), every other project with just
+  // the facts the filters and counts use, and window.__PRELOAD_PARTIAL tells store.js the project list is
+  // incomplete (the same arrangement as api/preload.js for /projects.html). This keeps the first HTML
+  // at ~100 KB instead of ~850 KB.
+  const firstBatch = new Set(mine.slice(0, 24).map(p => p.id));
+  const pick = (row, cols) => { const o = {}; cols.forEach(k => { if (row[k] !== undefined) o[k] = row[k]; }); return o; };
+  const slimProjects = projects.map(p => {
+    if (firstBatch.has(p.id)) {
+      const r = Object.assign({}, p);
+      if (Array.isArray(r.gallery)) r.gallery = r.gallery.slice(0, 6);
+      if (Array.isArray(r.about)) r.about = r.about.slice(0, 1).map(s => String(s).slice(0, 300));
+      return r;
+    }
+    // the same facts api/preload.js sends for the rows /projects.html does not draw at first
+    return pick(p, ['id', 'slug', 'category', 'city', 'city_id', 'developer', 'developer_id']);
+  });
+  const slimCities = cities.map(c => (kind === 'city' && c.id === ent.id) ? c
+    : pick(c, ['id', 'slug', 'name', 'name_ar', 'image', 'size', 'country', 'sort_order', 'published', 'created_at', 'updated_at']));
+  const slimDevelopers = developers.map(d => (kind === 'developer' && d.id === ent.id) ? d
+    : pick(d, ['id', 'slug', 'name', 'name_ar', 'logo', 'sort_order', 'published']));
+  const json = JSON.stringify({ projects: slimProjects, cities: slimCities, developers: slimDevelopers, categories }).split('<').join('\\u003c');
   const landing = JSON.stringify({ kind, name: ent.name, empty: n === 0 }).split('<').join('\\u003c');
-  const tag = `<script>window.__LANDING=${landing};window.__PRELOAD=${json};</script>\n`;
+  const tag = `<script>window.__LANDING=${landing};window.__PRELOAD=${json};window.__PRELOAD_PARTIAL={"projects":1};</script>\n`;
   const anchor = '<script src="store.js"></script>';
   if (page.includes(anchor)) page = page.replace(anchor, () => tag + anchor);
 
