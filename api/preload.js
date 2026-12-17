@@ -20,8 +20,8 @@ const SUPA_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIs
 
 // must stay in step with store.js's LIST_COLS and api/list.js
 const COLS = {
-  projects: 'id,slug,slug_ar,name,name_ar,category,city,location,country,year,status,tagline,cover,about,developer,developer_id,developer_logo,price,units,floors,area,handover,price_value,area_value,is_rental,lat,lng,gallery,sort_order,published,city_id,unit_types,consultants,is_featured,ready_to_move',
-  units: 'id,slug,slug_ar,name,name_ar,type,badge,price,price_value,beds,baths,area,area_value,location,description,cover,gallery,project_id,city_id,lat,lng,sort_order,published,developer_id,developer,is_featured,ready_to_move',
+  projects: 'published_en,id,slug,slug_ar,name,name_ar,category,city,location,country,year,status,tagline,cover,about,developer,developer_id,developer_logo,price,units,floors,area,handover,price_value,area_value,is_rental,lat,lng,gallery,sort_order,published,city_id,unit_types,consultants,is_featured,ready_to_move',
+  units: 'published_en,id,slug,slug_ar,name,name_ar,type,badge,price,price_value,beds,baths,area,area_value,location,description,cover,gallery,project_id,city_id,lat,lng,sort_order,published,developer_id,developer,is_featured,ready_to_move',
   cities: '*', developers: '*', categories: '*', testimonials: '*'
 };
 
@@ -115,9 +115,9 @@ function makePartial(t, rows, wholeIf, keys) {
   });
 }
 
-async function fetchTable(t, page) {
+async function fetchTable(t, page, ar) {
   const cols = SLIM_COLS[t] || COLS[t];
-  const r = await fetch(`${SUPA_URL}/rest/v1/${t}?select=${cols}&published=eq.true&order=sort_order.asc`,
+  const r = await fetch(`${SUPA_URL}/rest/v1/${t}?select=${cols}&published=eq.true${SchemaHelpers.englishFilter(t, ar)}&order=sort_order.asc`,
     { headers: { apikey: SUPA_ANON_KEY, Authorization: `Bearer ${SUPA_ANON_KEY}` } });
   if (!r.ok) throw new Error('upstream ' + r.status);
   return slimRows(t, await r.json());
@@ -248,7 +248,7 @@ module.exports = async function handler(req, res) {
     return;
   }
   try {
-    const rows = await Promise.all(tables.map(t => fetchTable(t, page)));
+    const rows = await Promise.all(tables.map(t => fetchTable(t, page, ar)));
     if (page === '/') {
       try { html = await homeCards(html, Object.assign(Object.fromEntries(tables.map((t, i) => [t, rows[i]])), { hero: content.hero }), ar); out = html; } catch (_) { /* keep the static cards */ }
     }
@@ -273,6 +273,6 @@ module.exports = async function handler(req, res) {
 
 // the crawler version of the home page (api/bot-render.js) shows the same cards and first hero photo
 module.exports.homeForCrawlers = async (html, content, ar) => {
-  const [projects, units, cities] = await Promise.all(['projects', 'units', 'cities'].map(t => fetchTable(t, '/')));
+  const [projects, units, cities] = await Promise.all(['projects', 'units', 'cities'].map(t => fetchTable(t, '/', ar)));
   return homeCards(html, { projects, units, cities, hero: content && content.hero }, ar);
 };

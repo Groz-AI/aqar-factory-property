@@ -117,6 +117,7 @@ function populate() {
   if (window.i18n && window.i18n.setCrossLangSlug && (project.slugAr && project.slugAr !== project.id)) {
     window.i18n.setCrossLangSlug(isAr() ? project.slugAr : project.id, isAr() ? project.id : project.slugAr);
   }
+  if (window.i18n && window.i18n.setNoEnglish && project.publishedEn === false) window.i18n.setNoEnglish('/projects.html');
 
   // a project is a thing for sale, not an article — Product+Offer, not
   // BlogPosting (copy-pasted from the blog post page originally; same

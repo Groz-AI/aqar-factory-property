@@ -143,8 +143,15 @@
   };
   // table: 'projects' | 'units' | 'blog_posts' (database rows). False when the English page would show
   // an Arabic title, or Arabic body text: it is then kept out of Google until translated.
+  // a project / unit is on the English site only when it was published there too (the admin's
+  // "Published in English"; rows of other tables have no such column)
+  const onEnglishSite = (row) => !row || row.published_en !== false;
+  // the same as a database filter, for a query made for one language
+  const englishFilter = (table, ar) => (!ar && (table === 'projects' || table === 'units') ? '&published_en=eq.true' : '');
+
   function hasEnglish(row, table) {
     if (!row) return true;
+    if (!onEnglishSite(row)) return false;
     const title = row.seo_title || row.name || row.title || '';
     const blocks = table === 'projects' ? row.about_blocks : table === 'units' ? row.description_blocks : row.blocks;
     let body = (Array.isArray(blocks) ? blocks : []).map(b => (b && b.text ? String(b.text) : '')).join(' ');
@@ -357,7 +364,7 @@
     return (projects || []).filter(p => p[idKey] ? p[idKey] === ent.id : (ent.name && p[nameKey] === ent.name));
   }
 
-  const api = { entitySlug, entityUrlSlug, entityProjects, landingIndexable, landingIndexable, LANDING_MIN_CHARS, LANDING_MIN_PROJECTS, SITE, ORG_ID, WEBSITE_ID, htmlToLines, extractFaq, normalizeFaqs, pageFaq, faqItemsHtml, faqNode, breadcrumbNode, pageCity, cityLink, relatedForPost, hasEnglish, companyNode, websiteNode, parseHours, parseAddress };
+  const api = { onEnglishSite, englishFilter, entitySlug, entityUrlSlug, entityProjects, landingIndexable, landingIndexable, LANDING_MIN_CHARS, LANDING_MIN_PROJECTS, SITE, ORG_ID, WEBSITE_ID, htmlToLines, extractFaq, normalizeFaqs, pageFaq, faqItemsHtml, faqNode, breadcrumbNode, pageCity, cityLink, relatedForPost, hasEnglish, companyNode, websiteNode, parseHours, parseAddress };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SchemaHelpers = api;
 })(typeof window !== 'undefined' ? window : globalThis);

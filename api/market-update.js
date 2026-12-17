@@ -18,6 +18,7 @@
    ============================================================ */
 
 const { setLangSwitch } = require('./_i18n-server.js');
+const SchemaHelpers = require('../schema-helpers.js');
 
 const SUPA_URL = 'https://api.aqar-factory.com';
 const SUPA_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzkzNDE0OTE4LCJleHAiOjE5NTEwOTQ5MTh9.mD68-Zl0D11mxbFhuckIpEouBs3DPjjesSQjJ1ouj84';
@@ -202,7 +203,7 @@ function detailPage(r, ar, city, project) {
   const paras = description.replace(/\r/g, '').split(/\n{2,}/).map(p => p.trim()).filter(Boolean)
     .map(p => `<p>${withLinks(esc(p)).replace(/\n/g, '<br>')}</p>`).join('');
   const projectBtn = project
-    ? `<a class="btn btn-ghost mu-link" href="${pre}/project/${encodeURIComponent((ar && project.slug_ar) || project.slug)}">${esc(L.viewProject)}: ${esc((ar && project.name_ar) || project.name)}</a>` : '';
+    ? `<a class="btn btn-ghost mu-link" href="${pre}/project/${encodeURIComponent(stripSlashes((ar && project.slug_ar) || project.slug))}">${esc(L.viewProject)}: ${esc((ar && project.name_ar) || project.name)}</a>` : '';
   const links = parseLinks(r.links, ar).map(l => `<a class="btn btn-ghost mu-link" href="${esc(l.url)}"${/^https?:/i.test(l.url) ? ' target="_blank" rel="noopener"' : ''}>${esc(l.label)}</a>`).join('');
   const waNum = String(r.whatsapp_number || '').replace(/\D/g, '');
   const waText = r.whatsapp_text || '';
@@ -287,7 +288,7 @@ module.exports = async function handler(req, res) {
         // linked project (column exists only after supabase/add-market-updates-project.sql)
         let project = null;
         if (rows[0].project_id) {
-          project = (await rest(`projects?select=slug,slug_ar,name,name_ar&published=eq.true&id=eq.${encodeURIComponent(rows[0].project_id)}&limit=1`).catch(() => []))[0] || null;
+          project = (await rest(`projects?select=slug,slug_ar,name,name_ar&published=eq.true${SchemaHelpers.englishFilter('projects', ar)}&id=eq.${encodeURIComponent(rows[0].project_id)}&limit=1`).catch(() => []))[0] || null;
         }
         page = detailPage(rows[0], ar, city, project);
       } else { page = notFoundPage(ar); status = 404; }

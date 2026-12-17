@@ -66,8 +66,8 @@ const blocksToText = (blocks) => (Array.isArray(blocks) ? blocks : []).map(b => 
 // below — Schema.org/Google Rich Results want a clean number, not
 // "EGP 3,200,000"
 const LEAN_SELECT = {
-  projects: 'slug,slug_ar,seo_title,seo_title_ar,seo_description,seo_description_ar,name,name_ar,tagline,cover,developer,location,city,category,status,price,price_value,created_at,updated_at',
-  units: 'slug,slug_ar,seo_title,seo_title_ar,seo_description,seo_description_ar,name,name_ar,description,description_ar,cover,type,price,price_value,beds,baths,area,location,created_at,updated_at',
+  projects: 'published_en,slug,slug_ar,seo_title,seo_title_ar,seo_description,seo_description_ar,name,name_ar,tagline,cover,developer,location,city,category,status,price,price_value,created_at,updated_at',
+  units: 'published_en,slug,slug_ar,seo_title,seo_title_ar,seo_description,seo_description_ar,name,name_ar,description,description_ar,cover,type,price,price_value,beds,baths,area,location,created_at,updated_at',
   blog_posts: 'slug,seo_title,seo_title_ar,seo_description,seo_description_ar,title,title_ar,excerpt,excerpt_ar,cover,author_name'
 };
 
@@ -84,14 +84,14 @@ const HAS_SLUG_AR = { projects: true, units: true, blog_posts: false };
 // deindex) a page that actually exists.
 const LOOKUP_FAILED = Symbol('lookup_failed');
 
-async function fetchRow(table, slug, rich) {
+async function fetchRow(table, slug, rich, ar) {
   try {
     const select = rich ? '*' : LEAN_SELECT[table];
     const filter = HAS_SLUG_AR[table]
       ? `or=(slug.eq.${encodeURIComponent(slug)},slug_ar.eq.${encodeURIComponent(slug)})`
       : `slug=eq.${encodeURIComponent(slug)}`;
     const res = await fetch(
-      `${SUPA_URL}/rest/v1/${table}?select=${select}&${filter}&published=eq.true&limit=1`,
+      `${SUPA_URL}/rest/v1/${table}?select=${select}&${filter}&published=eq.true${SchemaHelpers.englishFilter(table, ar)}&limit=1`,
       { headers: { apikey: SUPA_ANON_KEY, Authorization: `Bearer ${SUPA_ANON_KEY}` } }
     );
     if (!res.ok) return LOOKUP_FAILED;
@@ -160,7 +160,7 @@ async function fetchList(table, query) {
   }
 }
 const allCities = () => fetchList('cities', 'select=*&order=sort_order.asc');
-const allProjectLinks = () => fetchList('projects', 'select=id,slug,slug_ar,name,name_ar,developer,developer_id,city,city_id,cover,is_featured&order=sort_order.asc');
+const allProjectLinks = (ar) => fetchList('projects', 'select=id,slug,slug_ar,name,name_ar,developer,developer_id,city,city_id,cover,is_featured&order=sort_order.asc' + SchemaHelpers.englishFilter('projects', ar));
 
 // admin.js records a project/unit/post's PREVIOUS slug here every time one
 // is renamed (see its recordSlugRename()) — this is how an already-indexed
@@ -183,12 +183,12 @@ async function fetchRenamedRowId(table, oldSlug) {
 // "more from the same developer" — mirrors renderDeveloperPicks() in
 // project.js/unit.js, so richMode fetchers see the same recommendations a
 // real visitor would scroll down to
-async function fetchRelated(table, devId, devName, excludeSlug, limit = 6) {
+async function fetchRelated(table, devId, devName, excludeSlug, ar, limit = 6) {
   if (!devId && !devName) return [];
   try {
     const filter = devId ? `developer_id=eq.${encodeURIComponent(devId)}` : `developer=eq.${encodeURIComponent(devName)}`;
     const res = await fetch(
-      `${SUPA_URL}/rest/v1/${table}?select=slug,slug_ar,name,name_ar&${filter}&published=eq.true&limit=${limit}`,
+      `${SUPA_URL}/rest/v1/${table}?select=slug,slug_ar,name,name_ar&${filter}&published=eq.true${SchemaHelpers.englishFilter(table, ar)}&limit=${limit}`,
       { headers: { apikey: SUPA_ANON_KEY, Authorization: `Bearer ${SUPA_ANON_KEY}` } }
     );
     if (!res.ok) return [];
@@ -205,7 +205,7 @@ async function fetchRelated(table, devId, devName, excludeSlug, limit = 6) {
 // of sibling units, so a plain units.developer_id=eq.X filter misses them.
 // Mirrors unit.js's renderDeveloperPicks(), which checks each candidate
 // unit's own developer OR its linked project's developer.
-async function fetchRelatedUnits(devId, devName, excludeSlug, limit = 6) {
+async function fetchRelatedUnits(devId, devName, excludeSlug, ar, limit = 6) {
   if (!devId && !devName) return [];
   try {
     const devFilter = devId ? `developer_id=eq.${encodeURIComponent(devId)}` : `developer=eq.${encodeURIComponent(devName)}`;
@@ -219,7 +219,7 @@ async function fetchRelatedUnits(devId, devName, excludeSlug, limit = 6) {
     const orParts = [unitDevFilter];
     if (projIds.length) orParts.push(`project_id.in.(${projIds.join(',')})`);
     const res = await fetch(
-      `${SUPA_URL}/rest/v1/units?select=slug,slug_ar,name,name_ar&or=(${orParts.join(',')})&published=eq.true&limit=${limit}`,
+      `${SUPA_URL}/rest/v1/units?select=slug,slug_ar,name,name_ar&or=(${orParts.join(',')})&published=eq.true${SchemaHelpers.englishFilter('units', ar)}&limit=${limit}`,
       { headers: { apikey: SUPA_ANON_KEY, Authorization: `Bearer ${SUPA_ANON_KEY}` } }
     );
     if (!res.ok) return [];
@@ -232,10 +232,10 @@ async function fetchRelatedUnits(devId, devName, excludeSlug, limit = 6) {
 
 // units directly assigned to a project via the unit's own "Linked project"
 // picker in the admin — mirrors renderProjectUnits() in project.js
-async function fetchUnitsForProject(projectId, limit = 12) {
+async function fetchUnitsForProject(projectId, ar, limit = 12) {
   try {
     const res = await fetch(
-      `${SUPA_URL}/rest/v1/units?select=slug,slug_ar,name,name_ar,type,location,price&project_id=eq.${encodeURIComponent(projectId)}&published=eq.true&order=sort_order.asc&limit=${limit}`,
+      `${SUPA_URL}/rest/v1/units?select=slug,slug_ar,name,name_ar,type,location,price&project_id=eq.${encodeURIComponent(projectId)}&published=eq.true${SchemaHelpers.englishFilter('units', ar)}&order=sort_order.asc&limit=${limit}`,
       { headers: { apikey: SUPA_ANON_KEY, Authorization: `Bearer ${SUPA_ANON_KEY}` } }
     );
     if (!res.ok) return [];
@@ -252,10 +252,10 @@ async function fetchUnitsForProject(projectId, limit = 12) {
 // and units) left every item past it with zero internal links - 94 sitemap
 // URLs Google could only find via the sitemap, the "Discovered - currently
 // not indexed" pattern. List everything published.
-async function fetchListingRows(table, extraSelect, limit = 1000) {
+async function fetchListingRows(table, extraSelect, ar, limit = 1000) {
   try {
     const res = await fetch(
-      `${SUPA_URL}/rest/v1/${table}?select=${extraSelect}&published=eq.true&order=sort_order.asc&limit=${limit}`,
+      `${SUPA_URL}/rest/v1/${table}?select=${extraSelect}&published=eq.true${SchemaHelpers.englishFilter(table, ar)}&order=sort_order.asc&limit=${limit}`,
       { headers: { apikey: SUPA_ANON_KEY, Authorization: `Bearer ${SUPA_ANON_KEY}` } }
     );
     if (!res.ok) return [];
@@ -604,7 +604,7 @@ async function handleStatic(req, res, params) {
 
     const [injectResults, company] = await Promise.all([
       Promise.all((LISTING_INJECT[page] || []).map(async cfg => {
-        const [rows, dict] = await Promise.all([fetchListingRows(cfg.table, cfg.select, cfg.limit), isAr ? loadDict().catch(() => ({})) : {}]);
+        const [rows, dict] = await Promise.all([fetchListingRows(cfg.table, cfg.select, isAr, cfg.limit), isAr ? loadDict().catch(() => ({})) : {}]);
         // on /ar: a city without an Arabic name uses the site dictionary, and an English-only
         // line of description is left out
         // (and a text typed with both languages shows the page's one)
@@ -778,7 +778,7 @@ async function handleDetail(req, res, params) {
 
   const table = kindPath === 'unit' ? 'units' : kindPath === 'blog' ? 'blog_posts' : 'projects';
 
-  const row = await fetchRow(table, slugFromUrl, richMode);
+  const row = await fetchRow(table, slugFromUrl, richMode, isAr);
   // couldn't reach Supabase — this function only exists to build cacheable
   // bot content, so on a genuine outage the safest answer is a short-lived
   // 404 rather than guessing; Google retries a 5xx-adjacent state on its
@@ -802,7 +802,7 @@ async function handleDetail(req, res, params) {
               : slugFromUrl.includes('-') ? slugFromUrl.replace(/-+/g, ' ')
               : null;
     if (alt) {
-      const altRow = await fetchRow(table, alt, false);
+      const altRow = await fetchRow(table, alt, false, isAr);
       if (altRow && altRow !== LOOKUP_FAILED) {
         return redirect301(res, `${isAr ? '/ar' : ''}/${kindPath}/${encodeURIComponent(alt)}`);
       }
@@ -882,7 +882,7 @@ async function handleDetail(req, res, params) {
     // the article leads on: more articles and the projects it is about
     if (richMode) {
       const [posts, projects, cities, developers] = await Promise.all([
-        fetchList('blog_posts', 'select=*'), allProjectLinks(), allCities(), fetchList('developers', 'select=id,name,name_ar')
+        fetchList('blog_posts', 'select=*'), allProjectLinks(isAr), allCities(), fetchList('developers', 'select=id,name,name_ar')
       ]);
       const found = SchemaHelpers.relatedForPost(row, posts, projects, cities, developers);
       relatedArticles = found.posts.map(p => ({ name: (isAr && p.title_ar) || p.title, url: linkUrl(p.slug, null, 'blog_posts'), cover: p.cover }));
@@ -921,9 +921,9 @@ async function handleDetail(req, res, params) {
       consultants = (Array.isArray(row.consultants) ? row.consultants : []).map(c => c && c.name).filter(Boolean);
       brochurePdf = row.brochure_pdf || '';
       const [relProjects, relUnits, ownUnits] = await Promise.all([
-        fetchRelated('projects', row.developer_id, row.developer, row.slug),
-        fetchRelatedUnits(row.developer_id, row.developer, null),
-        fetchUnitsForProject(row.id)
+        fetchRelated('projects', row.developer_id, row.developer, row.slug, isAr),
+        fetchRelatedUnits(row.developer_id, row.developer, null, isAr),
+        fetchUnitsForProject(row.id, isAr)
       ]);
       related = [
         ...relProjects.map(r => ({ name: (isAr && r.name_ar) || r.name, url: linkUrl(r.slug, r.slug_ar, 'projects') })),
@@ -955,21 +955,21 @@ async function handleDetail(req, res, params) {
     if (richMode) {
       gallery = (row.gallery || []).map(g => img(g, 800));
       if (row.project_id) {
-        const proj = await fetchById('projects', row.project_id, 'slug,slug_ar,name,name_ar,developer,developer_id,city,city_id');
+        const proj = await fetchById('projects', row.project_id, 'published_en,slug,slug_ar,name,name_ar,developer,developer_id,city,city_id');
         if (proj) {
           parentRow = proj;
           parentProject = { name: (isAr && proj.name_ar) || proj.name, url: linkUrl(proj.slug, proj.slug_ar, 'projects') };
           if (!devId && !devName) { devId = proj.developer_id; devName = proj.developer; }
         }
       }
-      const relUnits = await fetchRelatedUnits(devId, devName, row.slug);
+      const relUnits = await fetchRelatedUnits(devId, devName, row.slug, isAr);
       related = relUnits.map(r => ({ name: (isAr && r.name_ar) || r.name, url: linkUrl(r.slug, r.slug_ar, 'units') }));
     }
     if (devName) facts.unshift([isAr ? 'المطوّر' : 'Developer', richMode ? await developerFact(devId, devName, isAr) : devName]);
   }
   // the city: a link to its page, in the facts and in the breadcrumb
   if (table !== 'blog_posts' && richMode) {
-    const [cities, projects] = await Promise.all([allCities(), allProjectLinks()]);
+    const [cities, projects] = await Promise.all([allCities(), allProjectLinks(isAr)]);
     const dict = isAr ? await loadDict().catch(() => ({})) : {};
     city = SchemaHelpers.cityLink(SchemaHelpers.pageCity(row, parentRow, cities, projects), isAr, (s) => dict[s]);
     if (city) {
@@ -995,7 +995,9 @@ async function handleDetail(req, res, params) {
   // which only ever runs client-side after the page loads.
   const rawSlug = String(row.slug || '').replace(/^\/+|\/+$/g, '');
   const rawSlugAr = (HAS_SLUG_AR[table] && row.slug_ar) ? String(row.slug_ar).replace(/^\/+|\/+$/g, '') : rawSlug;
-  const hreflangEn = `https://www.aqar-factory.com/${kindPath}/${encodeURIComponent(rawSlug)}`;
+  // no English page: the language switch of the Arabic one leads to the English list instead
+  const hreflangEn = SchemaHelpers.onEnglishSite(row) ? `https://www.aqar-factory.com/${kindPath}/${encodeURIComponent(rawSlug)}`
+    : `https://www.aqar-factory.com/${kindPath}s.html`;
   const hreflangAr = `https://www.aqar-factory.com/ar/${kindPath}/${encodeURIComponent(rawSlugAr)}`;
   // an English page that would show Arabic text is left out of Google until it is translated, and
   // then there is no language pair to announce (same rule as the city / developer pages)

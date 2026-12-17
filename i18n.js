@@ -740,6 +740,8 @@
     'Edit': 'تعديل',
     'Delete': 'حذف',
     'Published': 'منشور',
+    'Published in English': 'منشور بالإنجليزي',
+    'Off: the page is on the Arabic site only.': 'لو مقفول: الصفحة بتظهر على الموقع العربي بس.',
     'Hidden': 'مخفي',
     'Cancel': 'إلغاء',
     'Save': 'حفظ',
@@ -1323,6 +1325,14 @@
     setTag('link[rel="alternate"][hreflang="x-default"]', enHref);
   }
 
+  // an Arabic page with no English version: the language switch leads to the English list, and the
+  // page announces no English address
+  function setNoEnglish(listPath) {
+    if (isAdminPath() || !isArPath(location.pathname)) return;
+    document.querySelectorAll('a.lang-switch').forEach(a => a.setAttribute('href', listPath));
+    document.querySelectorAll('link[rel="alternate"][hreflang]').forEach(el => el.remove());
+  }
+
   function initSwitchers() {
     document.querySelectorAll('.lang-switch').forEach(btn => {
       btn.dataset.lang = lang;
@@ -1374,6 +1384,6 @@
 
   document.addEventListener('DOMContentLoaded', () => { applyStatic(); initSwitchers(); localizeLinksOnArabicPages(); injectSeoLinks(); });
 
-  window.i18n = { lang, t, setLang, getLang, applyStatic, setCrossLangSlug };
+  window.i18n = { lang, t, setLang, getLang, applyStatic, setCrossLangSlug, setNoEnglish };
   window.t = t;
 })();

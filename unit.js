@@ -132,6 +132,7 @@ function populate() {
   if (window.i18n && window.i18n.setCrossLangSlug && (unit.slugAr && unit.slugAr !== unit.id)) {
     window.i18n.setCrossLangSlug(isAr() ? unit.slugAr : unit.id, isAr() ? unit.id : unit.slugAr);
   }
+  if (window.i18n && window.i18n.setNoEnglish && unit.publishedEn === false) window.i18n.setNoEnglish('/units.html');
 
   // a unit is a thing for sale, not an article — Product+Offer, not
   // BlogPosting (copy-pasted from the blog post page originally; same

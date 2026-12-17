@@ -15,8 +15,9 @@
    ============================================================ */
 import gen from '../cf/generated.json';
 import { isBot, normalizePath, pageKey, oldQueryRedirect, filterRedirect } from '../cf/shared.mjs';
-import { itemOf, lookup, drawLive } from '../cf/fresh.mjs';
+import { itemOf, lookup, drawLive, settle } from '../cf/fresh.mjs';
 
+const database = (env) => ({ url: env.DB_URL || gen.supabase.url, key: gen.supabase.key });
 const redirect = (url, to, status = 301) => Response.redirect(new URL(to, url.origin).toString(), status);
 
 function html(body, status, extra) {
@@ -53,12 +54,12 @@ export async function onRequest(context) {
 }
 
 // a project / unit / article / city / developer / market update page: the database decides first
-async function itemPage(context, url, item, extra) {
+async function itemPage(context, url, item, extra, known) {
   const { request, env } = context;
   const { path, ar, kind } = item;
   const from = (source, more) => ({ ...extra, ...more, 'x-page-source': source });
   const missing = () => html(ar ? gen.notFound.ar : gen.notFound.en, 404, from('database'));
-  const row = await lookup(context, { url: env.DB_URL || gen.supabase.url, key: gen.supabase.key }, item);
+  const row = known !== undefined ? known : await lookup(context, database(env), item);
   // not published (or never existed): gone, even if a built copy of it is still stored somewhere
   if (row && !row.published) return row.movedTo ? redirect(url, row.movedTo + url.search) : missing();
 
@@ -110,12 +111,20 @@ async function route(context) {
   if (url.hostname === 'aqar-factory.com') return Response.redirect('https://www.aqar-factory.com' + url.pathname + url.search, 301);
 
   if (path === '/ar/admin' || path.startsWith('/ar/admin/')) return redirect(url, path === '/ar/admin' ? '/admin/login.html' : path.slice(3) + url.search, 308);
-  const old = oldQueryRedirect(path, url.searchParams) || filterRedirect(path, url.searchParams, gen.filters);
-  if (old) return redirect(url, old);
-  const moved = Object.prototype.hasOwnProperty.call(gen.redirects, path) ? gen.redirects[path] : null;
-  if (moved) return redirect(url, moved + (moved.includes('?') ? '' : url.search), gen.permanent.includes(path) ? 308 : 301);
-  // one address per page: "/x/" -> "/x" (the leading slashes are collapsed so it stays on this site)
-  if (url.pathname.length > 1 && url.pathname.endsWith('/')) return redirect(url, '/' + url.pathname.replace(/^\/+|\/+$/g, '') + url.search, 308);
+  // old ?id= and filter addresses, renamed or moved pages, doubled slashes: one redirect, to the end
+  const single = path.replace(/\/{2,}/g, '/');
+  const old = oldQueryRedirect(single, url.searchParams) || filterRedirect(single, url.searchParams, gen.filters);
+  const asked = old ? new URL(old, url.origin) : null;
+  const end = await settle(context, database(env), gen, asked ? normalizePath(asked.pathname) : single);
+  if (end.external) return redirect(url, end.external);
+  if (!end.loop && (asked || end.hops)) {
+    const to = end.path.split('/').map(encodeURIComponent).join('/');
+    return redirect(url, to + (end.search || (asked ? asked.search : url.search)), end.permanent ? 308 : 301);
+  }
+  // one address per page: "/x/" -> "/x", "/x//y" -> "/x/y" (leading slashes are collapsed so it stays on this site)
+  if (single !== path || (url.pathname.length > 1 && url.pathname.endsWith('/'))) {
+    return redirect(url, '/' + url.pathname.replace(/\/{2,}/g, '/').replace(/^\/+|\/+$/g, '') + url.search, single !== path ? 301 : 308);
+  }
 
   if (request.method !== 'GET' && request.method !== 'HEAD') return next();
 
@@ -123,7 +132,7 @@ async function route(context) {
   // the page templates are not addresses of their own
   if (/^(?:\/ar)?\/(project|unit|blog-post|market-update)$/.test(path)) return html(ar ? gen.notFound.ar : gen.notFound.en, 404);
   const item = itemOf(path);
-  if (item) return itemPage(context, url, item, extra);
+  if (item) return itemPage(context, url, item, extra, end.row);
 
   const key = await pageKey(path);
   if (isBot(request.headers)) {

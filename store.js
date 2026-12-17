@@ -123,6 +123,7 @@
     return {
       id: r.slug || r.id,
       slugAr: r.slug_ar || '',
+      publishedEn: r.published_en !== false,
       dbId: r.id,          // the real uuid primary key
       cityId: r.city_id || null,
       name: r.name, nameAr: r.name_ar || '', category: r.category, unitTypes: r.unit_types || [], city: r.city, location: r.location,
@@ -156,6 +157,7 @@
     return {
       id: r.slug || r.id,
       slugAr: r.slug_ar || '',
+      publishedEn: r.published_en !== false,
       dbId: r.id,
       projectId: r.project_id || null,
       cityId: r.city_id || null,
@@ -207,8 +209,8 @@
   // download every project's long-form about blocks, FAQs and SEO text on every
   // page view (~5 MB); the detail pages still fetch the full row (fetchOne).
   const LIST_COLS = {
-    projects: 'id,slug,slug_ar,name,name_ar,category,city,location,country,year,status,tagline,cover,about,developer,developer_id,developer_logo,price,units,floors,area,handover,price_value,area_value,is_rental,lat,lng,gallery,sort_order,published,city_id,unit_types,consultants,is_featured,ready_to_move',
-    units: 'id,slug,slug_ar,name,name_ar,type,badge,price,price_value,beds,baths,area,area_value,location,description,cover,gallery,project_id,city_id,lat,lng,sort_order,published,developer_id,developer,is_featured,ready_to_move',
+    projects: 'published_en,id,slug,slug_ar,name,name_ar,category,city,location,country,year,status,tagline,cover,about,developer,developer_id,developer_logo,price,units,floors,area,handover,price_value,area_value,is_rental,lat,lng,gallery,sort_order,published,city_id,unit_types,consultants,is_featured,ready_to_move',
+    units: 'published_en,id,slug,slug_ar,name,name_ar,type,badge,price,price_value,beds,baths,area,area_value,location,description,cover,gallery,project_id,city_id,lat,lng,sort_order,published,developer_id,developer,is_featured,ready_to_move',
     // without their long texts (api/preload.js sends the same columns): developers alone were ~430 KB of
     // Arabic text that no list draws; projects.js fetches the full row of the one city / developer it shows
     cities: 'id,slug,name,name_ar,image,size,country,sort_order,published,created_at,updated_at',
@@ -248,6 +250,11 @@
   // the page draws are whole, the rest carry only a few facts. quick:true asks
   // for exactly those rows (first paint); anything else gets the complete list,
   // fetched once and shared.
+  // the English site shows only what was published in English too (projects and units; other rows
+  // have no such column). The stored and cached lists hold both, so this is applied on the way out
+  const arabicSite = () => /^\/ar(\/|$)/.test(location.pathname);
+  const forSite = (rows) => (arabicSite() ? rows : rows.filter(r => r.published_en !== false));
+
   const fullMemo = {};
   async function fetchTable(table, fallbackKey, map, quick) {
     async function fallback() {
@@ -263,15 +270,15 @@
       // a page built ahead of time (__PRELOAD_STATIC) paints from its inlined rows (quick), and anything
       // that asks for the real list gets the current one from the database
       const stale = !!window.__PRELOAD_STATIC;
-      if ((!partial && !stale) || quick) return map ? pre.map(map) : pre;
+      if ((!partial && !stale) || quick) return map ? forSite(pre).map(map) : forSite(pre);
       if (!fullMemo[table]) fullMemo[table] = fetchFullRows(table);
       const rows = await fullMemo[table];
       // could not load the complete list: the partial rows are still real data
-      return map ? (rows || pre).map(map) : (rows || pre);
+      return map ? forSite(rows || pre).map(map) : forSite(rows || pre);
     }
     const rows = await fetchFullRows(table);
     if (!rows) return fallback();
-    return map ? rows.map(map) : rows;
+    return map ? forSite(rows).map(map) : forSite(rows);
   }
 
   // fetches a single row by its (English or Arabic) slug instead of
@@ -294,7 +301,7 @@
         sb.from(table).select('*').eq('published', true).eq('slug_ar', slug).limit(1)
       ]);
       const row = (bySlug.data && bySlug.data[0]) || (bySlugAr.data && bySlugAr.data[0]);
-      return row ? map(row) : null;
+      return row && forSite([row]).length ? map(row) : null;
     } catch (_) {
       return null;
     }
@@ -463,9 +470,9 @@
     if (!sb || !ids.length) return [];
     try {
       const { data, error } = await sb.from('projects')
-        .select('id,slug,slug_ar,name,name_ar,cover,city,timeline')
+        .select('published_en,id,slug,slug_ar,name,name_ar,cover,city,timeline')
         .eq('published', true).in('id', ids);
-      return error || !data ? [] : data.map(mapProject);
+      return error || !data ? [] : forSite(data).map(mapProject);
     } catch (_) {
       return [];
     }

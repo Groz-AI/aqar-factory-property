@@ -51,11 +51,14 @@ module.exports = async function handler(req, res) {
   const ar = String(q.lang || '') === 'ar';
   if (!slug) return notFound(res, ar);
 
-  let cities, developers, projects, categories, html;
+  let cities, developers, projects, everyProject, categories, html;
   try {
     [cities, developers, projects, categories] = await Promise.all([
-      rest('cities', '*'), rest('developers', '*'), rest('projects', PROJECT_COLS), rest('categories', '*')
+      rest('cities', '*'), rest('developers', '*'), rest('projects', PROJECT_COLS + ',published_en'), rest('categories', '*')
     ]);
+    // the English page counts and shows only what is published in English
+    everyProject = projects;
+    if (!ar) projects = projects.filter(SchemaHelpers.onEnglishSite);
     const staticRes = await fetch(`${SITE}/projects.html`, { headers: { 'x-mw-static-fetch': '1' } });
     if (!staticRes.ok) throw new Error('static ' + staticRes.status);
     html = await staticRes.text();
@@ -123,7 +126,7 @@ module.exports = async function handler(req, res) {
   const description = customDesc || (intro.length >= 60 ? intro : generic);
 
   const projName = (p) => (ar && p.name_ar) || p.name;
-  const projPath = (p) => `${ar ? '/ar' : ''}/project/${encodeURIComponent((ar && p.slug_ar) || p.slug)}`;
+  const projPath = (p) => `${ar ? '/ar' : ''}/project/${encodeURIComponent(String((ar && p.slug_ar) || p.slug || '').replace(/^\/+|\/+$/g, ''))}`;
 
   const jsonLd = { '@context': 'https://schema.org', '@graph': [
     ...(n ? [{ '@type': 'CollectionPage', name: title, description, url: own, inLanguage: ar ? 'ar' : 'en',
@@ -136,7 +139,9 @@ module.exports = async function handler(req, res) {
   ] };
 
   try { if (ar) html = await toArabicHtml(html); } catch (_) { /* keep English; i18n.js translates it */ }
-  html = setLangSwitch(html, ar, enUrl, arUrl);
+  // a city with nothing published in English has no English page: the switch leads to the city list
+  const english = kind === 'developer' || SchemaHelpers.entityProjects(kind, ent, everyProject.filter(SchemaHelpers.onEnglishSite)).length > 0;
+  html = setLangSwitch(html, ar, english ? enUrl : `${SITE}/cities.html`, arUrl);
 
   // hreflang only when BOTH language versions are offered to Google
   const alternates = (indexableEn && indexableAr)

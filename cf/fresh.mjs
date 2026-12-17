@@ -9,7 +9,9 @@
    visit. When the database or the service does not answer, nothing is taken
    down: the built page is sent as before.
    ============================================================ */
-const ASK_AGAIN = 60;    // seconds: how long "is it published, when was it changed" is kept
+import { normalizePath } from './shared.mjs';
+
+const ASK_AGAIN = 60;   // seconds: how long "is it published, when was it changed" is kept
 const LIVE_FOR = 300;    // seconds: how long a freshly drawn page is kept
 
 const ITEM = /^(\/ar)?\/(project|unit|blog|city|developer|market_update)\/([^/]+)$/;
@@ -47,14 +49,26 @@ async function ask(db, query) {
 // an address typed into a database filter: quotes and backslashes cannot be part of one
 const clean = (v) => v.replace(/["\\]/g, '');
 
+// the address a row answers to now, in one language
+function addressOf(kind, ar, row) {
+  const slug = String((ar && row.slug_ar) || row.slug || '').replace(/^\/+|\/+$/g, '');
+  return slug && `${ar ? '/ar' : ''}/${kind}/${slug}`;
+}
+
 async function read(db, { ar, kind, slug, path }) {
   const table = TABLE[kind];
   const value = clean(slug);
   const filter = TWO_SLUGS[kind]
     ? `or=(${encodeURIComponent(`slug.eq."${value}",slug_ar.eq."${value}"`)})`
     : `slug=eq.${encodeURIComponent(value)}`;
-  const row = (await ask(db, `${table}?select=id,updated_at&published=eq.true&${filter}&limit=1`))[0];
+  const slugs = TWO_SLUGS[kind] ? ',slug,slug_ar' : '';
+  // a project / unit not published in English has no English address
+  const inLanguage = TWO_SLUGS[kind] && !ar ? '&published_en=eq.true' : '';
+  const row = (await ask(db, `${table}?select=id,updated_at${slugs}&published=eq.true${inLanguage}&${filter}&limit=1`))[0];
   if (row) {
+    // reached by the other language's spelling: each language has one address
+    const own = TWO_SLUGS[kind] && addressOf(kind, ar, row);
+    if (own && own !== path) return { published: false, movedTo: encodeURI(own) };
     let stamp = row.updated_at || '';
     // a city's / developer's page lists its projects, so a change to one of them changes the page
     if (kind === 'city' || kind === 'developer') {
@@ -64,14 +78,43 @@ async function read(db, { ar, kind, slug, path }) {
     return { published: true, stamp };
   }
   // not there: was it renamed? then its old address leads to the new one
-  if (kind !== 'market_update') {
-    const old = (await ask(db, `slug_redirects?select=row_id&table_name=eq.${table}&old_slug=eq.${encodeURIComponent(value)}&limit=1`))[0];
-    const now = old && (await ask(db, `${table}?select=slug${TWO_SLUGS[kind] ? ',slug_ar' : ''}&published=eq.true&id=eq.${encodeURIComponent(old.row_id)}&limit=1`))[0];
-    const next = now && String((ar && now.slug_ar) || now.slug || '').replace(/^\/+|\/+$/g, '');
-    const to = next && `${ar ? '/ar' : ''}/${kind}/${next}`;
-    if (to && to !== path) return { published: false, movedTo: encodeURI(to) };
-  }
+  const old = (await ask(db, `slug_redirects?select=row_id&table_name=eq.${table}&old_slug=eq.${encodeURIComponent(value)}&limit=1`))[0];
+  const now = old && (await ask(db, `${table}?select=slug${slugs}&published=eq.true${inLanguage}&id=eq.${encodeURIComponent(old.row_id)}&limit=1`))[0];
+  const to = now && addressOf(kind, ar, now);
+  if (to && to !== path) return { published: false, movedTo: encodeURI(to) };
   return { published: false };
+}
+
+// Where an address finally leads, so a visitor is redirected once and never along a chain. In order:
+// the handwritten rules (tables.redirects), the database (renames), and what the build saw
+// (tables.moved, only when the database has nothing to say).
+// -> { path, hops, search, permanent, row } (row: the database's answer for that final address)
+//    | { external } for a rule that leaves the site | { loop: true } when the rules go in a circle
+export async function settle(context, db, tables, start) {
+  const has = (map, key) => !!map && Object.prototype.hasOwnProperty.call(map, key);
+  const here = new URL(context.request.url);
+  const seen = new Set([start]);
+  let path = start, search = '', hops = 0, permanent = false;
+  for (;;) {
+    let next = null, row;
+    if (has(tables.redirects, path)) next = tables.redirects[path];
+    else {
+      const item = itemOf(path);
+      row = item ? await lookup(context, db, item) : undefined;
+      if (row && row.movedTo) next = row.movedTo;
+      else if (!(row && row.published) && has(tables.moved, path)) next = tables.moved[path];
+    }
+    if (!next) return { path, hops, search, permanent, row };
+    const to = new URL(next, here);
+    if (to.host !== here.host) return { external: to.toString() };
+    const at = normalizePath(to.pathname);
+    if (seen.has(at) || hops >= 5) return { loop: true };
+    permanent = hops === 0 && (tables.permanent || []).includes(path);
+    seen.add(at);
+    path = at;
+    if (to.search) search = to.search;
+    hops++;
+  }
 }
 
 // { published: true, stamp } | { published: false, movedTo? } | null when the database did not answer

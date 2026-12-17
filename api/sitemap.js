@@ -89,7 +89,8 @@ function urlPairSlugged(SITE_URL, base, enSlug, arSlug, lastmod, priority, engli
 function landingEntries(SITE_URL, kind, ent, projects, priority) {
   const n = SchemaHelpers.entityProjects(kind, ent, projects).length;
   const slug = encodeURIComponent(SchemaHelpers.entityUrlSlug(ent));
-  const enOk = SchemaHelpers.landingIndexable(ent, n, false, kind);
+  const nEn = SchemaHelpers.entityProjects(kind, ent, projects.filter(SchemaHelpers.onEnglishSite)).length;
+  const enOk = SchemaHelpers.landingIndexable(ent, nEn, false, kind);
   const arOk = SchemaHelpers.landingIndexable(ent, n, true, kind);
   const enUrl = `${SITE_URL}/${kind}/${slug}`;
   const arUrl = `${SITE_URL}/ar/${kind}/${slug}`;
@@ -109,8 +110,8 @@ module.exports = async function handler(req, res) {
   let projects, units, posts, cityRows, devRows;
   try {
     [projects, units, posts, cityRows, devRows] = await Promise.all([
-      fetchSlugs('projects', 'slug,slug_ar,updated_at,city,developer,city_id,developer_id,name,seo_title,about,about_blocks'),
-      fetchSlugs('units', 'slug,slug_ar,updated_at,name,seo_title,description,description_blocks'),
+      fetchSlugs('projects', 'published_en,slug,slug_ar,updated_at,city,developer,city_id,developer_id,name,seo_title,about,about_blocks'),
+      fetchSlugs('units', 'published_en,slug,slug_ar,updated_at,name,seo_title,description,description_blocks'),
       fetchSlugs('blog_posts', 'slug,updated_at,title,seo_title,excerpt,blocks'),
       fetchSlugs('cities', '*', 'name'),
       fetchSlugs('developers', '*', 'name')

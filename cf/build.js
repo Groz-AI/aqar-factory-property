@@ -318,6 +318,9 @@ function filterPages(SchemaHelpers, cities, developers, projects) {
   const builtAt = new Date(started).toISOString();
   const state = await contentState(SUPA, KEY, netFetch).catch((e) => { log('content state not read:', e.message); return { counts: {}, newest: '' }; });
 
+  // the pages are drawn with this column: stop with a clear message if the database does not have it yet
+  await rows('projects', 'select=published_en&limit=1').catch(() => { throw new Error('projects.published_en is missing or unreadable: run supabase/add-english-publishing.sql first'); });
+
   const [projects, units, posts, cities, developers] = await Promise.all([
     rows('projects', 'select=slug,slug_ar&published=eq.true'), rows('units', 'select=slug,slug_ar&published=eq.true'),
     rows('blog_posts', 'select=slug&published=eq.true'), rows('cities', 'select=*&published=eq.true'), rows('developers', 'select=*&published=eq.true')
@@ -348,7 +351,8 @@ function filterPages(SchemaHelpers, cities, developers, projects) {
 
   const api = (n) => require(path.join(ROOT, 'api', n + '.js'));
   const botRender = api('bot-render'), preload = api('preload'), landing = api('landing'), market = api('market-update');
-  const redirects = {};
+  const redirects = {};   // handwritten rules: the router follows them before asking the database
+  const moved = {};       // redirects seen while drawing: the router uses them only when the database is silent
   const failures = [];
   let pages = 0;
 
@@ -373,7 +377,7 @@ function filterPages(SchemaHelpers, cities, developers, projects) {
     }
     if (r.status >= 300 && r.status < 400 && r.headers.location) {
       const to = toPath(r.headers.location);
-      if (decodeURIComponent(to.split('?')[0]) !== p) redirects[p] = to;
+      if (decodeURIComponent(to.split('?')[0]) !== p) moved[p] = to;
     } else if (r.status !== 404) failures.push(`${r.status} ${p}`);
     return null;
   }
@@ -446,7 +450,7 @@ function filterPages(SchemaHelpers, cities, developers, projects) {
     write(`_t/ar-${kind}.html`, finishHtml(await toArabicHtml(src)));
   }
 
-  // 7. redirects: the ones in vercel.json and middleware.js
+  // 7. the handwritten redirects: vercel.json and middleware.js
   const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
   const permanent = []; // answered with 308, as the previous host did
   (vercel.redirects || []).filter(r => !r.has && !r.source.includes(':')).forEach(r => { redirects[r.source] = r.destination; permanent.push(r.source); });
@@ -466,7 +470,7 @@ function filterPages(SchemaHelpers, cities, developers, projects) {
     const loc = (block.match(/<loc>([^<]+)<\/loc>/) || [])[1];
     let at = '';
     try { at = decodeURIComponent(new URL(loc).pathname); } catch (_) { return block; }
-    if (!Object.prototype.hasOwnProperty.call(redirects, at)) return block;
+    if (!Object.prototype.hasOwnProperty.call(redirects, at) && !Object.prototype.hasOwnProperty.call(moved, at)) return block;
     dropped++;
     return '';
   });
@@ -474,7 +478,7 @@ function filterPages(SchemaHelpers, cities, developers, projects) {
 
   const notFound = (ar) => `<!DOCTYPE html><html lang="${ar ? 'ar' : 'en'}"${ar ? ' dir="rtl"' : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${ar ? 'الصفحة غير موجودة' : 'Page not found'}</title></head><body style="font-family:sans-serif;text-align:center;padding:60px 20px"><h1>${ar ? 'الصفحة غير موجودة' : 'Page not found'}</h1><p><a href="${ar ? '/ar' : '/'}">Aqar Factory</a></p></body></html>`;
   write('404.html', notFound(false));
-  fs.writeFileSync(path.join(ROOT, 'cf', 'generated.json'), JSON.stringify({ builtAt, supabase: { url: SUPA, key: KEY }, redirects, permanent, filters, notFound: { en: notFound(false), ar: notFound(true) } }));
+  fs.writeFileSync(path.join(ROOT, 'cf', 'generated.json'), JSON.stringify({ builtAt, supabase: { url: SUPA, key: KEY }, redirects, moved, permanent, filters, notFound: { en: notFound(false), ar: notFound(true) } }));
 
   write('_routes.json', JSON.stringify({ version: 1, include: ['/*'], exclude: ['/admin/*', '/_img/*', '/fonts/*', '/*.css', '/*.js', '/*.png', '/*.jpg', '/*.ico', '/*.svg', '/*.webp', '/*.xml', '/*.txt'] }));
   // (a font file that ever changes needs a new name: browsers keep these for a year)
@@ -482,7 +486,7 @@ function filterPages(SchemaHelpers, cities, developers, projects) {
 
   const count = (dir) => fs.readdirSync(dir, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? count(path.join(dir, e.name)) : 1), 0);
   const total = count(OUT);
-  log(`pages written: ${pages}, redirects: ${Object.keys(redirects).length}, files: ${total}, problems: ${failures.length}`);
+  log(`pages written: ${pages}, redirects: ${Object.keys(redirects).length} + ${Object.keys(moved).length}, files: ${total}, problems: ${failures.length}`);
   failures.slice(0, 20).forEach(f => console.log('  problem:', f));
   if (total > 20000) throw new Error('more than 20,000 files (Cloudflare Pages free limit)');
   // a few broken pages should not block a publish; many mean something is wrong

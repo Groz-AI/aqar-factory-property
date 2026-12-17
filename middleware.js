@@ -261,6 +261,7 @@ export default async function middleware(request) {
     // which drops "new-alamein" entirely
     'unit/ready-to-move-2br-apartment-latin-district-new-alamein': '/unit/ready-to-move-2br-apartment-for-sale-in-latin-district-new-alamein-133m',
     'unit/mirissa-new-obour-compound': '/project/mirissa-new-obour-compound',
+    'unit/maadi-view-el-shorouk-compound': '/project/maadi-view-el-shorouk-compound',
     // renamed slugs — kept as a hardcoded backstop for URLs that went stale
     // BEFORE slug_redirects existed (see api/bot-render.js's fetchRenamedRowId(),
     // which now records and follows every rename automatically going forward,
@@ -334,7 +335,24 @@ export default async function middleware(request) {
     // same AR-slug-under-EN-path chain as the entries above — the AR-slug
     // target was itself confirmed live to redirect a second time onto the
     // current EN slug, so pointing straight at that EN slug instead
-    'unit/شقة-3-غرف-148م-للبيع-في-كمبوند-ريفر-بارك-العبور-الجديدة': '/unit/3-bedroom-apartment-for-sale-in-river-park-residence-new-obour-148m'
+    'unit/شقة-3-غرف-148م-للبيع-في-كمبوند-ريفر-بارك-العبور-الجديدة': '/unit/3-bedroom-apartment-for-sale-in-river-park-residence-new-obour-148m',
+    // ---------- "404 in Search Console" sheet, 2026-12: addresses that changed before the database recorded them ----------
+    // market updates that were renamed
+    'market_update/kardia-new-capital-construction-update-november-2026': '/market_update/kardia-new-capital-construction',
+    'market_update/maadi-view-shorouk-agec-november-2026': '/market_update/maadi-view-shorouk-agec-construction',
+    'market_update/maadi-view-shorouk-agec-november-2026-update': '/market_update/maadi-view-shorouk-agec-construction',
+    'market_update/park-u-mall-shorouk-november-2026-update': '/market_update/park-u-mall-shorouk-construction',
+    // renamed projects
+    'project/4-338-15-de-joya-4-new-capital-apartments-from-338k-dp': '/project/dejoya-4-compound',
+    'project/5-marsa-marina-5-mercon-developments': '/project/marsa-marina-5-resort-north-coast',
+    // Arabco's mall on South 90th Street is Jeel Plaza (the company's only project on the site)
+    'project/arabco-south-90th-street-mall-new-landmark': '/project/jeel-plaza-arabco-new-cairo-mall',
+    'project/مول-آرابكو-التجمع-الخامس-محلات-ومكاتب-بالتقسيط-علي-شارع-التسعين-Arabco-South-90th-Street-Mall-New-Landmark': '/project/jeel-plaza-arabco-new-cairo-mall',
+    // a unit address that is a project
+    'unit/mirissa-compund-new-oupor': '/project/mirissa-compound-new-obour',
+    // a hotel room that is no longer published leads to its project
+    'unit/382-hotel-room-for-sale-in-giza-downtown-by-novara-from-382k-dp': '/project/giza-down-town-towers-novara',
+    'unit/غرفة-فندقية-للبيع-ابراج-جيزة-داون-تاون': '/project/giza-down-town-towers-novara'
   };
   const renamedTo = RENAMED[`${kindPath}/${slugFromUrl}`];
   if (renamedTo) {
