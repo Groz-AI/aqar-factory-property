@@ -117,6 +117,8 @@ async function route(context) {
   const asked = old ? new URL(old, url.origin) : null;
   const end = await settle(context, database(env), gen, asked ? normalizePath(asked.pathname) : single);
   if (end.external) return redirect(url, end.external);
+  // an old ?id= / ?slug= address of a page that does not exist (any more): 404 right away, not a redirect to a 404
+  if (asked && end.row && !end.row.published && !end.loop) return html((single === '/ar' || single.startsWith('/ar/')) ? gen.notFound.ar : gen.notFound.en, 404);
   if (!end.loop && (asked || end.hops)) {
     const to = end.path.split('/').map(encodeURIComponent).join('/');
     return redirect(url, to + (end.search || (asked ? asked.search : url.search)), end.permanent ? 308 : 301);
